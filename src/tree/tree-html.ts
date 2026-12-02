@@ -1,5 +1,8 @@
 import { createReadStream, createWriteStream } from 'node:fs';
-import { access, mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { access, link, mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { createHash, randomUUID, type Hash } from 'node:crypto';
+import { decideReview, type ReviewDecision } from './review-state';
+import type { AiReview } from './ai-review';
 import { finished } from 'node:stream/promises';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
@@ -13,6 +16,7 @@ interface TreeHtmlOptions {
   outputPath: string;
   metadata: TreeScanMetadata;
   allocationPath?: string;
+  review?: AiReview;
 }
 
 // Tuplas compactas [padre, tipo, nombre, bytes, mtime, ocupado, birthtime, atime].
@@ -63,13 +67,19 @@ export async function writeNativeTreeHtml(options: TreeHtmlOptions): Promise<str
   }
 
   const summaries = new Map<string, number>();
+  const summaryHash = options.review ? createHash('sha256') : undefined;
   await readIndex(indexPath, record => {
     if (record.record === 'directory-summary') summaries.set(record.path, record.sizeBytes);
-  });
+  }, summaryHash);
+  if (summaryHash && summaryHash.digest('hex') !== options.review?.indexDigest) {
+    throw new Error('La captura cambió: no se publicará la revisión anterior.');
+  }
 
   // Nunca dejar un HTML incompleto como si estuviera listo.
-  const tempPath = outputPath + '.tmp-' + process.pid;
-  const output = createWriteStream(tempPath, { encoding: 'utf8', flags: 'w' });
+  const tempPath = outputPath + '.tmp-' + randomUUID();
+  const output = createWriteStream(tempPath, { encoding: 'utf8', flags: 'wx', mode: 0o600 });
+  const completion = finished(output);
+  void completion.catch(() => undefined);
   const write = async (text: string): Promise<void> => {
     if (!output.write(text)) await once(output, 'drain');
   };
@@ -80,6 +90,7 @@ export async function writeNativeTreeHtml(options: TreeHtmlOptions): Promise<str
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; form-action 'none'">
 <title>AnSysWarden · Tree</title>
 <style>
 :root{color-scheme:dark;--bg:#171717;--panel:#151515;--line:#303030;--text:#f3f3f3;--muted:#aaa;--bar:#555;--bar0:#686868;--link:#8ec5ff}
@@ -89,9 +100,13 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
 .summary{padding:9px 18px;background:#1b1b1b;border-bottom:1px solid var(--line)}.summary strong{color:var(--text)}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.toolbar input,.toolbar select,.toolbar button{background:#222;color:var(--text);border:1px solid #3b3b3b;border-radius:5px;padding:7px 9px}
 .toolbar input{min-width:280px;flex:1}.toolbar button{cursor:pointer}.unit-label{align-self:center;color:var(--muted)}.toolbar button:hover{border-color:#777}
-.tree{width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;--tree-min-width:1370px;--tree-columns:minmax(320px,1fr) 145px 165px 170px 160px 190px 90px}
+.tree{width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;--tree-min-width:1800px;--tree-columns:minmax(340px,1fr) 145px 165px 170px 160px 190px 90px 180px 130px 70px}
 .columns-header{display:grid;grid-template-columns:var(--tree-columns);min-width:var(--tree-min-width);padding:6px 12px;color:var(--muted);font-size:12px;background:#202020;gap:0}
-.columns-header span:not(:first-child){text-align:right;padding-right:12px}
+.columns-header{position:sticky;top:0;z-index:4}
+main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column;height:100dvh}.tree{height:100%}header,.summary,.legend,.foot{flex-shrink:0}
+.columns-header button{background:transparent;color:inherit;border:0;text-align:right;padding:4px 10px 4px 2px;cursor:pointer;font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.columns-header button:first-child{text-align:left}.columns-header button[aria-pressed="true"]{color:#f1cc87;background:#363024}
+.review-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.review-toolbar button,.filter-panel button{background:#242424;color:var(--text);border:1px solid #444;border-radius:4px;padding:6px 9px;cursor:pointer}.review-toolbar button[aria-pressed="true"]{outline:2px solid #aaa}.review-toolbar button:disabled{opacity:.5;cursor:default}
+.review-cell,.origin-cell,.ai-cell{font-size:12px;white-space:nowrap;padding:0 6px;text-align:right;overflow:hidden;text-overflow:ellipsis}.ai-cell{text-align:center}.state-protected{color:#adc3d9}.state-pending{color:var(--warn)}.state-autonomous{color:var(--ok)}.context-row{opacity:.7}.review-note{color:var(--muted);font-size:12px}.filter-panel{position:fixed;z-index:20;background:#242424;border:1px solid #666;padding:12px;border-radius:6px;max-width:min(360px,95vw);max-height:70vh;overflow:auto;box-shadow:0 5px 20px #0008}.filter-panel label{display:block;margin:7px 0}.filter-panel input,.filter-panel select{width:100%;padding:5px;color:var(--text);background:#181818;border:1px solid #555}.filter-panel input[type=checkbox]{width:auto}.filter-panel[hidden],.review-toolbar[hidden]{display:none}.review-json{white-space:pre-wrap;max-height:55vh;overflow:auto;color:var(--text);font-size:12px}.review-dialog{background:#222;color:var(--text);border:1px solid #777;max-width:90vw;width:850px}.review-dialog button{margin:8px}.ai-cell input{accent-color:#8ec5ff}
 #rows{min-width:var(--tree-min-width)}
 .row{position:relative;display:flex;align-items:center;min-height:28px;white-space:nowrap;min-width:var(--tree-min-width)}
 .row:hover{background:#262626}.bar{position:absolute;top:1px;bottom:1px;background:var(--bar);opacity:.82;pointer-events:none}
@@ -141,6 +156,21 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
       <option value="bytes">Bytes</option>
     </select>
   </div>
+  <div class="review-toolbar">
+    <button id="reviewPending" type="button" aria-pressed="false">⚠ Revisar <strong id="pendingCount">—</strong></button>
+    <button id="reviewAuto" type="button" aria-pressed="false">✓ Autónomo <strong id="autoCount">—</strong></button>
+    <button id="reviewAll" type="button" aria-pressed="true">Todo</button>
+    <button id="clearColumnFilters" type="button">Limpiar filtros de columnas</button>
+    <span class="review-note" id="reviewSummary"></span>
+  </div>
+  <div class="review-toolbar" id="aiToolbar" hidden>
+    <button id="selectVisible" type="button">Seleccionar elegibles de esta página</button>
+    <button id="clearSelected" type="button">Desmarcar todo</button>
+    <button id="showReviewJson" type="button" disabled>Revisar JSON seleccionado</button>
+    <button id="downloadReview" type="button" disabled>Exportar selección local</button>
+    <button id="restoreReview" type="button">Recuperar selección de esta vista</button><input id="restoreFile" type="file" accept=".json,application/json" hidden>
+    <span id="selectionSummary" role="status"></span><span id="selectionNotice" class="review-note" aria-live="polite"></span>
+  </div>
 </header>
 <div class="summary">
   <span>Entradas: <strong id="entries"></strong></span>
@@ -162,19 +192,25 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
   <span class="review">! Revisar: requiere comprobación humana</span>
   <span class="problem">✗ Error: índice o medición incompleta</span>
   <span class="neutral">ℹ Observar: información orientativa</span>
-  <span>Los colores no autorizan eliminaciones.</span>
+  <span>Autónomo incluye protegido; revisar indica incertidumbre o conflicto. Ningún estado autoriza eliminaciones.</span>
 </div>
-<main><div class="tree"><div class="columns-header"><span>Nombre (archivos)</span><span>Tamaño lógico</span><span>Ocupado en archivos</span><span>Última modificación</span><span>Creación</span><span>Último acceso registrado</span><span>Tipo</span></div><div id="rows"><div class="empty-state">Preparando árbol…</div></div></div></main>
+<main><div class="tree"><div class="columns-header" id="columnHeaders"><button data-col="name" type="button">Nombre (archivos) ▾</button><button data-col="size" type="button">Tamaño lógico ▾</button><button data-col="allocated" type="button">Ocupado en archivos ▾</button><button data-col="modified" type="button">Última modificación ▾</button><button data-col="created" type="button">Creación ▾</button><button data-col="accessed" type="button">Último acceso registrado ▾</button><button data-col="type" type="button">Tipo ▾</button><button data-col="state" type="button">Decisión ▾</button><button data-col="origin" type="button">Origen ▾</button><button data-col="selected" type="button">IA ▾</button></div><div id="rows"><div class="empty-state">Preparando árbol…</div></div></div></main>
+<div id="columnMenu" class="filter-panel" hidden></div>
+<dialog id="reviewDialog" class="review-dialog"><h2>Datos exactos de la selección</h2><p>Propuesta local; no se ha enviado nada. No autoriza envío ni borrado.</p><pre id="reviewJson" class="review-json"></pre><button id="closeReviewDialog" type="button">Cerrar</button></dialog>
 <div class="foot">
   <span id="status" role="status">Preparando índice…</span>
   <button id="more" type="button" hidden>Mostrar 400 más</button>
 </div>
 <script id="payload" type="application/json">{"metadata":` + safeScriptJson(options.metadata) + String.raw`,"nodes":[`);
     const branch: number[] = [];
+    const decisionBranch: ReviewDecision[] = [];
+    const reviewFolders = new Map((options.review?.folders ?? []).map(f => [f.path, f]));
+    const reviewByNode: Array<{ nodeId: number; id: string; eligible: boolean; reason: string; profile: unknown }> = [];
     const directoryIds = new Map<string, number>();
     let count = 0;
     let first = true;
 
+    const viewHash = options.review ? createHash('sha256') : undefined;
     await readIndex(indexPath, async record => {
       if (record.record === 'directory-summary') return;
 
@@ -182,9 +218,14 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
         const parentId = record.depth === 0 ? -1 : branch[record.depth - 1] ?? -1;
         const type = record.type === 'directory' ? 0 : record.type === 'file' ? 1 : record.type === 'symlink' ? 2 : 3;
         const size = type === 0 ? summaries.get(record.path) ?? 0 : record.sizeBytes;
+        const decision = decideReview(record.path, type, decisionBranch[record.depth - 1], options.metadata.rootPath);
+        decisionBranch.length = record.depth + 1;
+        decisionBranch[record.depth] = decision;
+        const candidate = reviewFolders.get(resolve(record.path));
+        if (candidate) reviewByNode.push({ nodeId: count, id: candidate.id, eligible: candidate.eligible, reason: candidate.reason, profile: candidate.profile });
         const row = [parentId, type, record.name, size, record.mtimeMs,
           type === 1 ? (allocations.get(record.path) ?? null) : null,
-          record.birthtimeMs ?? null, record.atimeMs ?? null];
+          record.birthtimeMs ?? null, record.atimeMs ?? null, ...decision];
         if (!first) await write(',');
         await write(safeScriptJson(row));
         first = false;
@@ -199,13 +240,16 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
         // Los errores se muestran como hijos del directorio afectado, si existe.
         const parentId = directoryIds.get(record.path)
           ?? (record.parentPath ? directoryIds.get(record.parentPath) : undefined) ?? -1;
-        const row = [parentId, 4, record.name + ' · ' + (record.code ?? 'ERROR'), 0, 0];
+        const row = [parentId, 4, record.name + ' · ' + (record.code ?? 'ERROR'), 0, 0, null, null, null, 0, 3, 'Error de lectura'];
         if (!first) await write(',');
         await write(safeScriptJson(row));
         first = false;
         count++;
       }
-    });
+    }, viewHash);
+    if (viewHash && viewHash.digest('hex') !== options.review?.indexDigest) {
+      throw new Error('La captura cambió durante la generación del HTML.');
+    }
 
     const activityView = activityReport ? {
       thresholdDays: activityReport.thresholdDays,
@@ -226,6 +270,7 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
       safeScriptJson(activityView) + String.raw`</script>
 <script id="allocationMetadata" type="application/json">` +
       safeScriptJson(allocationSummary) + String.raw`</script>
+<script id="reviewMetadata" type="application/json">` + safeScriptJson(options.review ? { previewId: options.review.previewId, scanId: options.review.scanId, indexDigest: options.review.indexDigest, complete: options.review.complete, shown: options.review.shown, omitted: options.review.omitted, candidates: reviewByNode } : null) + String.raw`</script>
 <script>
 (() => {
   'use strict';
@@ -263,14 +308,23 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
   const nodes = payload.nodes;
   const allocation = JSON.parse(document.getElementById('allocationMetadata').textContent);
   const activityData = JSON.parse(document.getElementById('activityMetadata').textContent);
+  const review = JSON.parse(document.getElementById('reviewMetadata').textContent);
+  document.getElementById('reviewMetadata').remove();
+  const candidateByNode = new Map((review?.candidates || []).map(x => [x.nodeId, x]));
+  const selected = new Set();
+  let reviewMode = review ? 'review' : 'all';
+  const columnFilters = new Map();
+  let sortColumn = 'size', sortDirection = -1;
+  let matched = null;
+  let renderedIds = [];
   document.getElementById('activityMetadata').remove();
   const activityByPath = new Map();
   const activityKey = value => String(value).replaceAll(String.fromCharCode(92), '/').toLowerCase();
   if (activityData) {
-    for (const candidate of activityData.candidates) activityByPath.set(activityKey(candidate.path), candidate);
+    for (const candidate of activityData.candidates) activityByPath.set(candidate.id, candidate);
     document.getElementById('artifactCount').textContent = activityData.candidates.length.toLocaleString('es-ES');
     document.getElementById('artifactReview').textContent =
-      activityData.candidates.filter(c => c.suggestion === 'REVISAR').length.toLocaleString('es-ES');
+      activityData.candidates.filter(c => c.status === 'REVISAR').length.toLocaleString('es-ES');
   }
   document.getElementById('allocationMetadata').remove();
   document.getElementById('payload').remove();
@@ -318,6 +372,27 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
     const parent = nodes[i][0];
     if (parent >= 0) fileCounts[parent] += fileCounts[i];
   }
+  // Decisión propia y estado efectivo separados; conteos reales sin grupos virtuales.
+  const effective = new Uint8Array(originalNodeCount * 2), pending = new Uint32Array(originalNodeCount * 2), protectedCount = new Uint32Array(originalNodeCount * 2);
+  for (let i = originalNodeCount - 1; i >= 0; i--) {
+    const own = nodes[i][8] ?? 0;
+    const pendingChildren = pending[i] || 0;
+    const protectedChildren = protectedCount[i] || 0;
+    const conflict = own === 1 && protectedChildren > 0;
+    effective[i] = pendingChildren || conflict ? 0 : own;
+    pending[i] = pendingChildren + (own === 0 || conflict ? 1 : 0);
+    protectedCount[i] = protectedChildren + (own === 2 ? 1 : 0);
+    const p = nodes[i][0];
+    if (p >= 0) {
+      pending[p] = (pending[p] || 0) + pending[i];
+      protectedCount[p] = (protectedCount[p] || 0) + protectedCount[i];
+    }
+  }
+  let pendingTotal = 0;
+  for (let i = 0; i < originalNodeCount; i++) if (effective[i] === 0) pendingTotal++;
+  document.getElementById('pendingCount').textContent = pendingTotal.toLocaleString('es-ES');
+  document.getElementById('autoCount').textContent = (originalNodeCount - pendingTotal).toLocaleString('es-ES');
+  document.getElementById('reviewSummary').textContent = 'Filas del índice, incluidos errores (sin grupos virtuales). Autónomo no significa borrar.';
   const displayParents = new Map();
   for (const [parentId, siblingIds] of [...children.entries()]) {
     if (parentId < 0 || nodes[parentId]?.[1] !== 0) continue;
@@ -339,9 +414,14 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
       missing += missingAllocated[fileId];
     }
     nodes[groupId][5] = missing ? null : allocated;
+    pending[groupId] = directFiles.reduce((n,id) => n + pending[id], 0);
+    protectedCount[groupId] = directFiles.reduce((n,id) => n + protectedCount[id], 0);
+    effective[groupId] = pending[groupId] ? 0 : protectedCount[groupId] ? 2 : 1;
+    nodes[groupId][8] = effective[groupId]; nodes[groupId][9] = 4; nodes[groupId][10] = 'Agrupación visual, no es una carpeta real';
     // Los grupos pequeños se muestran abiertos como en TreeSize. Los grandes,
     // plegados: no creamos miles de filas al abrir el HTML.
     if (directFiles.length <= 20) expanded.add(groupId);
+    if (review && directFiles.length > 20) collapsed.add(groupId);
   }
 
   function parentOf(id) {
@@ -417,12 +497,39 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
     return 'file:///' + encoded;
   }
 
+  const originLabels = ['Pendiente','Regla local','Heredado','Excepción','Agrupación','Conflicto'];
+  function stateLabel(id) { return effective[id] === 0 ? 'Revisar' : effective[id] === 2 ? 'Protegido' : 'Autónomo'; }
+  function originLabel(id) { return nodes[id][8] !== effective[id] ? 'Conflicto' : originLabels[nodes[id][9] ?? 0]; }
+  function isEligible(id) {
+    return Boolean(review?.complete && candidateByNode.get(id)?.eligible && effective[id] === 0 && nodes[id][1] === 0);
+  }
+  function columnValue(id, key) {
+    const node = nodes[id], type = node[1];
+    switch(key) {
+      case 'name': return String(node[2]);
+      case 'size': return type === 4 ? null : node[3];
+      case 'allocated': return !allocation ? null : type === 0 ? (missingAllocated[id] ? null : allocatedTotals[id]) : type === 1 || type === 5 ? node[5] ?? null : null;
+      case 'modified': return type === 5 ? null : type === 0 ? latestChange[id] || null : node[4] || null;
+      case 'created': return node[6] || null;
+      case 'accessed': return node[7] || null;
+      case 'type': return names[type];
+      case 'state': return stateLabel(id);
+      case 'origin': return originLabel(id);
+      case 'selected': return selected.has(id) ? 'Seleccionada' : isEligible(id) ? 'Disponible' : 'Bloqueada';
+    }
+    return null;
+  }
+  function compareRows(a,b) {
+    const x = columnValue(a, sortColumn), y = columnValue(b, sortColumn);
+    if (x == null || y == null) return x == null ? (y == null ? a-b : 1) : -1;
+    const c = typeof x === 'number' && typeof y === 'number' ? x-y : String(x).localeCompare(String(y), 'es', {numeric:true});
+    return c * sortDirection || a-b;
+  }
   function childrenSorted(parentId) {
     let list = sorted.get(parentId);
     if (list) return list;
     const original = children.get(parentId) || [];
-    list = original.slice().sort((a, b) =>
-      nodes[b][3] - nodes[a][3] || String(nodes[a][2]).localeCompare(String(nodes[b][2])));
+    list = original.slice().sort(compareRows);
     sorted.set(parentId, list);
     return list;
   }
@@ -431,20 +538,25 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
     const query = search.value.trim().toLowerCase();
     const kind = filter.value;
     const activityKind = activityFilter.value;
-    filtering = Boolean(query) || kind !== 'all' || activityKind !== 'all';
-    if (!filtering) { mask = null; return; }
+    filtering = Boolean(query) || kind !== 'all' || activityKind !== 'all' || reviewMode !== 'all' || columnFilters.size > 0;
+    if (!filtering) { mask = null; matched = null; return; }
 
     mask = new Uint8Array(nodes.length);
+    matched = new Uint8Array(nodes.length);
+    const predicates = [...columnFilters];
     const pathQuery = query.includes('/') || query.includes(String.fromCharCode(92));
     for (let i = 0; i < nodes.length; i++) {
       if (kind !== 'all' && names[nodes[i][1]] !== kind) continue;
+      if (reviewMode === 'review' && effective[i] !== 0 || reviewMode === 'auto' && effective[i] === 0) continue;
+      if (predicates.some(([key,predicate]) => !predicate(columnValue(i,key),i))) continue;
       if (activityKind !== 'all') {
-        const candidate = activityByPath.get(activityKey(pathOf(i)));
-        if (!candidate || (activityKind === 'review' && candidate.suggestion !== 'REVISAR')) continue;
+        const candidate = activityByPath.get(i);
+        if (!candidate || (activityKind === 'review' && candidate.status !== 'REVISAR')) continue;
       }
       if (query && !String(nodes[i][2]).toLowerCase().includes(query)
           && (!pathQuery || !pathOf(i).toLowerCase().includes(query))) continue;
 
+      matched[i] = 1;
       let parent = i;
       while (parent >= 0 && mask[parent] === 0) {
         mask[parent] = 1;
@@ -469,7 +581,7 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
     const open = hasChildren && !collapsed.has(id) && (expanded.has(id) || filtering);
 
     const row = document.createElement('div');
-    row.className = 'row' + (type === 4 ? ' error' : '');
+    row.className = 'row' + (type === 4 ? ' error' : '') + (matched && !matched[id] ? ' context-row' : '');
     if (type === 4) row.setAttribute('aria-label', 'Error de lectura del inventario');
     const allocatedValue = type === 0 ? (missingAllocated[id] ? null : allocatedTotals[id])
       : type === 5 ? node[5]
@@ -578,18 +690,33 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
     treeCell.append(toggle, icon, name);
     if (type === 0) {
       treeCell.append(fileCount);
-      const artifact = activityByPath.get(activityKey(pathOf(id)));
+      const artifact = activityByPath.get(id);
       if (artifact) {
         const marker = document.createElement('span');
-        marker.className = 'artifact-label' + (artifact.suggestion === 'REVISAR' ? ' review' : '');
-        marker.textContent = artifact.suggestion === 'REVISAR' ? '! REVISAR' : 'ℹ OBSERVAR';
+        marker.className = 'artifact-label' + (artifact.status === 'REVISAR' ? ' review' : '');
+        marker.textContent = artifact.status === 'REVISAR' ? '! REVISAR' : 'ℹ OBSERVAR';
         marker.title = artifact.family + ' · ' + artifact.activity + ' · ' +
           artifact.evidence + ' · ' + artifact.reason +
           ' · Confianza en el patrón: ' + artifact.confidence;
         treeCell.append(marker);
       }
     }
-    content.append(treeCell, size, allocatedCell, modifiedCell, createdCell, accessedCell, kind);
+    const decisionCell = document.createElement('span');
+    decisionCell.className = 'review-cell ' + (effective[id] === 0 ? 'state-pending' : effective[id] === 2 ? 'state-protected' : 'state-autonomous');
+    decisionCell.textContent = (effective[id] === 0 ? '⚠ ' : effective[id] === 2 ? '◆ ' : '✓ ') + stateLabel(id) + (type === 0 && pending[id] ? ' (' + pending[id].toLocaleString('es-ES') + ')' : '');
+    decisionCell.title = nodes[id][10] + (nodes[id][8] !== effective[id] ? ' · Rama con pendientes o excepciones protegidas' : '') + ' · Nunca autoriza borrado';
+    const originCell = document.createElement('span'); originCell.className = 'origin-cell'; originCell.textContent = originLabel(id);
+    const aiCell = document.createElement('span'); aiCell.className = 'ai-cell';
+    if (review && type === 0) {
+      const box = document.createElement('input'); box.type = 'checkbox'; box.checked = selected.has(id);
+      box.disabled = !isEligible(id) || Boolean(matched && !matched[id]);
+      box.setAttribute('aria-label','Seleccionar ficha de ' + node[2]);
+      box.title = candidateByNode.get(id)?.reason || 'Sin ficha preparada; no se envía';
+      box.addEventListener('click', e => e.stopPropagation());
+      box.addEventListener('change', () => { if (box.checked) addSelected(id); else selected.delete(id); updateSelection(); refreshRows(); });
+      aiCell.append(box);
+    } else aiCell.textContent = '—';
+    content.append(treeCell, size, allocatedCell, modifiedCell, createdCell, accessedCell, kind, decisionCell, originCell, aiCell);
     row.append(bar, content);
     if (hasChildren) {
       row.style.cursor = 'pointer';
@@ -604,7 +731,9 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
   }
 
   function render() {
-    const oldScroll = rowsHost.scrollTop;
+    const treeViewport = rowsHost.parentElement;
+    const oldScroll = treeViewport.scrollTop;
+    renderedIds = [];
     const fragment = document.createDocumentFragment();
     const stack = childrenSorted(-1).slice().reverse().map(id => [id, 0]);
     let count = 0;
@@ -616,6 +745,7 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
       if (mask && !mask[id]) continue;
       if (count >= limit) { truncated = true; break; }
       fragment.appendChild(makeRow(id, depth));
+      renderedIds.push(id);
       count++;
       if ((nodes[id][1] === 0 || nodes[id][1] === 5) && !collapsed.has(id) && (expanded.has(id) || filtering)) {
         const childIds = childrenSorted(id);
@@ -626,7 +756,8 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
     }
 
     rowsHost.replaceChildren(fragment);
-    rowsHost.scrollTop = oldScroll;
+    treeViewport.scrollTop = oldScroll;
+    updateSelection();
     more.hidden = !truncated;
     status.textContent = (count === 0 ? 'Sin resultados · ' : 'Mostrando ' + count.toLocaleString('es-ES') + ' filas · ')
       + metadata.entries.toLocaleString('es-ES') + ' entradas indexadas'
@@ -681,9 +812,170 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
     return depth;
   }
 
+
+  function refreshReviewButtons() {
+    for (const [id,mode] of [['reviewPending','review'],['reviewAuto','auto'],['reviewAll','all']])
+      document.getElementById(id).setAttribute('aria-pressed',String(reviewMode === mode));
+  }
+  function refreshRows() { sorted.clear(); computeMatches(); render(); }
+  for (const [id,mode] of [['reviewPending','review'],['reviewAuto','auto'],['reviewAll','all']]) {
+    document.getElementById(id).onclick = () => { reviewMode=mode; refreshReviewButtons(); collapsed.clear(); limit=PAGE_SIZE; refreshRows(); };
+  }
+  function overlaps(a,b) {
+    for(let p=nodes[a][0];p>=0;p=nodes[p][0]) if(p===b)return true;
+    for(let p=nodes[b][0];p>=0;p=nodes[p][0]) if(p===a)return true;
+    return false;
+  }
+  function addSelected(id) {
+    if (!isEligible(id)) return false;
+    if ([...selected].some(other => other!==id && overlaps(other,id))) {
+      document.getElementById('selectionNotice').textContent='No se selecciona una carpeta junto con un padre o hijo ya seleccionado.';
+      return false;
+    }
+    selected.add(id);return true;
+  }
+  function updateSelection() {
+    const count = selected.size;
+    const visible = new Set(renderedIds);
+    const hidden = [...selected].filter(id => !visible.has(id)).length;
+    document.getElementById('selectionSummary').textContent = count + ' fichas seleccionadas' + (hidden ? ' ('+hidden+' fuera de la página visible)' : '') + ' · no se ha enviado nada';
+    document.getElementById('showReviewJson').disabled = count === 0;
+    document.getElementById('downloadReview').disabled = count === 0;
+  }
+  function approvalDocument() {
+    return {schema:'ansyswarden.tree-ai-approval.v1', scanId:review.scanId, previewId:review.previewId, indexDigest:review.indexDigest,
+      exportedAt:new Date().toISOString(), status:'PREPARED_LOCALLY_NOT_SENT', requiresSeparateSendConfirmation:true,
+      candidates:[...selected].filter(isEligible).map(id => { const f=candidateByNode.get(id); return {id:f.id, profile:f.profile}; })};
+  }
+  if (review) {
+    document.getElementById('aiToolbar').hidden = false;
+    document.getElementById('reviewSummary').textContent += ' Fichas preparadas: '+review.shown+'; fuera del límite: '+review.omitted+'. El HTML es privado.';
+    document.getElementById('selectVisible').onclick = () => { for(const id of renderedIds) if(!matched||matched[id]) addSelected(id); refreshRows(); };
+    document.getElementById('clearSelected').onclick = () => { selected.clear(); document.getElementById('selectionNotice').textContent=''; refreshRows(); };
+    document.getElementById('showReviewJson').onclick = () => {
+      if(!selected.size)return;
+      document.getElementById('reviewJson').textContent=JSON.stringify(approvalDocument(),null,2);
+      document.getElementById('reviewDialog').showModal();
+    };
+    const restoreFile=document.getElementById('restoreFile');
+    document.getElementById('restoreReview').onclick=()=>restoreFile.click();
+    restoreFile.addEventListener('change',async()=>{
+      const file=restoreFile.files?.[0];restoreFile.value='';
+      if(!file)return;
+      try{
+        if(file.size>1024*1024)throw new Error('Archivo demasiado grande');
+        const imported=JSON.parse(await file.text());
+        if(imported.schema!=='ansyswarden.tree-ai-approval.v1'||imported.scanId!==review.scanId||
+          imported.previewId!==review.previewId||imported.indexDigest!==review.indexDigest||
+          imported.status!=='PREPARED_LOCALLY_NOT_SENT'||imported.requiresSeparateSendConfirmation!==true||
+          !Array.isArray(imported.candidates)||imported.candidates.length>review.candidates.length)throw new Error('La selección no pertenece a esta vista y captura');
+        const byId=new Map(review.candidates.map(c=>[c.id,c]));
+        const proposed=new Set();
+        for(const entry of imported.candidates){
+          const c=byId.get(entry.id);
+          if(!c||!isEligible(c.nodeId)||JSON.stringify(entry.profile)!==JSON.stringify(c.profile)||
+            proposed.has(c.nodeId)||[...proposed].some(other=>overlaps(other,c.nodeId)))throw new Error('Hay fichas modificadas, bloqueadas o solapadas');
+          proposed.add(c.nodeId);
+        }
+        // No recuperar de otra captura ni conceder permiso de envío.
+        selected.clear();for(const id of proposed)selected.add(id);refreshRows();
+      }catch(error){alert('No se ha recuperado la selección: '+error.message);}
+    });
+    document.getElementById('downloadReview').onclick = () => {
+      if(!selected.size)return;
+      const blob=new Blob([JSON.stringify(approvalDocument(),null,2)+'\n'],{type:'application/json'});
+      const url=URL.createObjectURL(blob), a=document.createElement('a');
+      a.href=url; a.download='tree-ai-revision-'+review.scanId+'.json'; document.body.append(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+  }
+  document.getElementById('closeReviewDialog').onclick=()=>document.getElementById('reviewDialog').close();
+  const menu=document.getElementById('columnMenu');
+  const filterButtons=[...document.querySelectorAll('#columnHeaders button')];
+  function updateHeaders() {
+    for(const button of filterButtons) {
+      const key=button.dataset.col;
+      button.setAttribute('aria-pressed',String(columnFilters.has(key)));
+      if(!button.dataset.label)button.dataset.label=button.textContent.replace(/ ▾$/,'');
+      button.textContent=button.dataset.label+(sortColumn===key?(sortDirection===1?' ↑':' ↓'):' ▾')+(columnFilters.has(key)?' •':'');
+    }
+  }
+  function openMenu(button) {
+    const key=button.dataset.col;
+    menu.replaceChildren();
+    function action(text,fn) { const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;menu.append(b); }
+    function field(label,type,value='') {const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type=type;input.value=value;l.append(input);menu.append(l);return input;}
+    const close=()=>menu.hidden=true;
+    action('↑ Orden ascendente',()=>{sortColumn=key;sortDirection=1;updateHeaders();refreshRows();close();});
+    action('↓ Orden descendente',()=>{sortColumn=key;sortDirection=-1;updateHeaders();refreshRows();close();});
+    action('Quitar filtro',()=>{columnFilters.delete(key);updateHeaders();refreshRows();close();});
+    const old=columnFilters.get(key)?.config;
+    function choose(label,values,value) {const l=document.createElement('label');l.textContent=label;const select=document.createElement('select');for(const [v,t] of values){const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o);}select.value=value;l.append(select);menu.append(l);return select;}
+    let predicate, config;
+    if(['size','allocated','modified','created','accessed'].includes(key)){
+      const dates=!['size','allocated'].includes(key);
+      const min=field(dates?'Desde':'Mínimo',dates?'date':'number',old?.min||'');
+      const max=field(dates?'Hasta':'Máximo',dates?'date':'number',old?.max||'');
+      if(!dates){min.min='0';max.min='0';min.step='any';max.step='any';}
+      const units=dates?null:choose('Unidad',[['1','Bytes'],['1000','KB'],['1000000','MB'],['1000000000','GB'],['1073741824','GiB']],old?.unit||'1000000');
+      const unknown=document.createElement('label'), box=document.createElement('input');
+      box.type='checkbox';box.checked=Boolean(old?.unknown);unknown.append(box,' Solo valores desconocidos');menu.append(unknown);
+      config=()=>({min:min.value,max:max.value,unknown:box.checked,unit:units?.value||'1'});
+      predicate=c=>v=>{if(c.unknown)return v==null; if(v==null)return !c.min&&!c.max;
+        const lo=c.min?(dates?new Date(c.min+'T00:00:00').getTime():Number(c.min)*Number(c.unit)):-Infinity;
+        const hi=c.max?(dates?new Date(c.max+'T23:59:59.999').getTime():Number(c.max)*Number(c.unit)):Infinity;
+        return v>=lo&&v<=hi;};
+    }else if(key==='name'){
+      const operator=choose('Condición',[['contains','Contiene'],['not','No contiene'],['equals','Coincidencia exacta']],old?.operator||'contains');
+      const input=field('Texto','text',old?.query||'');
+      config=()=>({query:input.value,operator:operator.value});predicate=c=>v=>{const x=String(v).toLowerCase(),q=c.query.toLowerCase();return c.operator==='equals'?x===q:c.operator==='not'?!x.includes(q):x.includes(q);};
+    }else{
+      const values=key==='type'?names:key==='state'?['Revisar','Autónomo','Protegido']:key==='origin'?originLabels:['Seleccionada','Disponible','Bloqueada'];
+      const boxes=values.map(value=>{const label=document.createElement('label'),box=document.createElement('input');
+        box.type='checkbox';box.checked=old?.values?old.values.includes(value):true;label.append(box,' '+value);menu.append(label);return [value,box];});
+      const extension=key==='type'?field('Extensión de archivo (opcional, p. ej. .java)','text',old?.extension||''):null;
+      config=()=>({values:boxes.filter(x=>x[1].checked).map(x=>x[0]),extension:extension?.value.trim().toLowerCase()||''});
+      predicate=c=>(v,id)=>c.values.includes(v)&&(!c.extension||(v==='file'&&String(nodes[id][2]).toLowerCase().endsWith(c.extension.startsWith('.')?c.extension:'.'+c.extension)));
+    }
+    action('Aplicar filtro',()=>{const c=config();if(c.min&&c.max&&!c.unknown&&(key==='size'||key==='allocated'?Number(c.min)>Number(c.max):c.min>c.max)){alert('El mínimo no puede superar al máximo.');return;}const fn=predicate(c);fn.config=c;columnFilters.set(key,fn);limit=PAGE_SIZE;collapsed.clear();updateHeaders();refreshRows();close();});
+    action('Cerrar',close);
+    menu.hidden=false;
+    const rect=button.getBoundingClientRect();
+    menu.style.left=Math.max(4,Math.min(rect.left,innerWidth-menu.offsetWidth-8))+'px';
+    menu.style.top=Math.max(4,Math.min(rect.bottom,innerHeight-menu.offsetHeight-8))+'px';
+  }
+  // Anchuras locales: arrastrar el borde derecho de una cabecera.
+  let resize = null, suppressMenu = false;
+  const viewport = rowsHost.parentElement;
+  for (const button of filterButtons) {
+    button.title='Filtrar u ordenar; arrastra el borde derecho para cambiar anchura';
+    button.addEventListener('pointermove',event=>{
+      button.style.cursor = resize || button.getBoundingClientRect().right-event.clientX<8 ? 'col-resize' : 'pointer';
+      if (!resize || resize.button !== button) return;
+      const widths=resize.widths.slice();
+      widths[resize.index]=Math.max(70,resize.widths[resize.index]+event.clientX-resize.start);
+      viewport.style.setProperty('--tree-columns',widths.map(n=>n+'px').join(' '));
+      viewport.style.setProperty('--tree-min-width',(widths.reduce((a,b)=>a+b,0)+24)+'px');
+    });
+    button.addEventListener('pointerdown',event=>{
+      if(button.getBoundingClientRect().right-event.clientX>=8)return;
+      const widths=getComputedStyle(button.parentElement).gridTemplateColumns.split(/\s+/).map(parseFloat);
+      if(widths.length!==filterButtons.length || widths.some(n=>!Number.isFinite(n)))return;
+      resize={button,index:filterButtons.indexOf(button),widths,start:event.clientX};
+      suppressMenu=true;button.setPointerCapture(event.pointerId);event.preventDefault();
+    });
+    const finish=()=>{if(resize?.button===button){resize=null;setTimeout(()=>suppressMenu=false,0);}};
+    button.addEventListener('pointerup',finish);button.addEventListener('pointercancel',finish);
+    button.onclick=()=>{if(!suppressMenu)openMenu(button);};
+  }
+  document.getElementById('clearColumnFilters').onclick=()=>{columnFilters.clear();sortColumn='size';sortDirection=-1;updateHeaders();refreshRows();menu.hidden=true;};
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.hidden=true;});
+  document.addEventListener('click',e=>{if(!menu.contains(e.target)&&!e.target.closest('#columnHeaders'))menu.hidden=true;});
+  updateHeaders();
+
   // Solo se crean como máximo 400 filas al abrir. Más filas se solicitan
   // explícitamente. El árbol completo sigue disponible en el índice.
-  try { render(); }
+  try { refreshReviewButtons(); computeMatches(); render(); }
   catch (error) {
     rowsHost.textContent = 'Error al renderizar el árbol: ' + String(error);
     status.textContent = 'Error en el visor';
@@ -693,8 +985,11 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
 </body>
 </html>`);
     output.end();
-    await finished(output);
-    await rename(tempPath, outputPath);
+    await completion;
+    if (options.review) {
+      await link(tempPath, outputPath); // Publicación exclusiva: no reemplaza un HTML existente.
+      await rm(tempPath).catch(() => undefined);
+    } else await rename(tempPath, outputPath);
     return outputPath;
   } catch (error) {
     output.destroy();
@@ -706,10 +1001,12 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
 async function readIndex(
   indexPath: string,
   visitor: (record: TreeIndexRecord) => void | Promise<void>,
+  digest?: Hash,
 ): Promise<void> {
   const input = createReadStream(indexPath, { encoding: 'utf8' });
   const lines = createInterface({ input, crlfDelay: Infinity });
   for await (const line of lines) {
+    digest?.update(line + '\n');
     if (!line.trim()) continue;
     await visitor(JSON.parse(line) as TreeIndexRecord);
   }

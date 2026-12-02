@@ -190,7 +190,7 @@ const treeGuidance: Record<string, { when: string; does: string; doesNot: string
   },
   'ai-preview': {
     when: 'Quieres COMPROBAR como persona qué fichas prepararemos antes de consultar a Gemma.',
-    does: 'Lee el JSONL existente y crea un HTML local con selección manual y exportación anonimizada.',
+    does: 'Abre el visor Tree tipo Excel con revisión priorizada, herencia, filtros y exportación local.',
     doesNot: 'No escanea archivos otra vez, no contacta con servidores ni envía nada al móvil. Aprobar no autoriza borrar.',
     next: 'Abre el HTML generado, marca carpetas y revisa el JSON que podrías exportar.',
   },
@@ -773,7 +773,7 @@ async function runAiPreview(args: string[]): Promise<void> {
   // No se invoca el escáner ni el backend: solo el índice ya persistido.
   const review = await buildAiReview(metadata, limit);
   const output = readOption(args, '--out') ?? ('revision_ia_' + metadata.id + '.html');
-  const saved = await saveAiReview(review, output);
+  const saved = await saveAiReview(review, metadata, output);
   console.log('\nAnSysWarden · Revisión humana antes de IA');
   console.log('────────────────────────────────────────');
   console.log('Captura:    ' + review.scanId);

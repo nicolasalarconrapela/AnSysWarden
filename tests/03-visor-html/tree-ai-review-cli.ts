@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AI_REVIEW_SCHEMA, buildAiReview } from '../../src/tree/ai-review';
-import { renderAiReviewHtml, saveAiReview } from '../../src/tree/ai-review-html';
+import { saveAiReview } from '../../src/tree/ai-review-html';
+import { decideReview, effectiveReview } from '../../src/tree/review-state';
 import { TREE_INDEX_SCHEMA, type TreeIndexRecord, type TreeScanMetadata } from '../../src/core/inventory/tree-types';
 
 async function main(): Promise<void> {
@@ -20,7 +22,7 @@ async function main(): Promise<void> {
   const data: TreeIndexRecord[] = [
     record(root, 'directory', 0),
     record(build, 'directory', 1),
-    record(join(build, 'main.class'), 'file', 2, 20),
+    record(join(build, '<img src=x onerror=alert(1)>.class'), 'file', 2, 20),
     { record: 'directory-summary', path: build, sizeBytes: 20, files: 1, directories: 0, errors: 0 },
     record(backup, 'directory', 1),
     record(join(backup, 'unique.txt'), 'file', 2, 50),
@@ -31,7 +33,7 @@ async function main(): Promise<void> {
     { record: 'directory-summary', path: root, sizeBytes: 100, files: 3, directories: 3, errors: 0 },
   ];
   const metadata: TreeScanMetadata = {
-    schema: TREE_INDEX_SCHEMA, id: 'tree-20261126080000-1234abcd',
+    schema: TREE_INDEX_SCHEMA, id: 'tree-20261126080000-' + randomUUID().slice(0,8),
     createdAt: new Date(1_700_000_000_000).toISOString(),
     rootPath: root, indexPath: input, computer: 'fixture', platform: 'test',
     entries: 7, files: 3, directories: 4, symlinks: 0, others: 0, errors: 0, sizeBytes: 100,
@@ -55,21 +57,43 @@ async function main(): Promise<void> {
     assert.equal(review.folders.find(f => f.relativePath === 'cache-KEEP-important')?.eligible, false);
     assert.ok(review.folders.every(f => /^[0-9a-f-]{36}$/.test(f.id)));
 
-    const html = renderAiReviewHtml(review);
+    const privateDir = join(dir, 'private-maps');
+    const generatedHtml = join(dir, 'unified.html');
+    const saved = await saveAiReview(review, metadata, generatedHtml, privateDir);
+    const html = await readFile(saved.htmlPath, 'utf8');
+    assert.match(review.indexDigest, /^[a-f0-9]{64}$/);
+    const map = JSON.parse(await readFile(saved.privateMapPath, 'utf8'));
+    assert.equal(map.indexDigest, review.indexDigest);
+    assert.deepEqual(map.folders[0].profile, review.folders[0].profile);
     assert.ok(html.includes('connect-src \'none\''));
     assert.ok(html.includes('requiresSeparateSendConfirmation:true'));
-    assert.ok(html.includes('Nada se ha enviado'));
+    assert.ok(html.includes('no se ha enviado nada'));
+    assert.ok(html.includes('id="columnHeaders"'));
+    assert.ok(html.includes('id="reviewPending"'));
+    assert.ok(html.includes('id="reviewAuto"'));
+    assert.ok(html.includes('id="restoreReview"'));
+    assert.ok(!html.includes('<img src=x onerror=alert(1)>'));
+    assert.ok(!html.includes('class="card"'));
+    assert.ok(html.includes('renderedIds'));
+    const auto = decideReview(join(root, 'node_modules'), 0);
+    assert.equal(auto[0], 1);
+    assert.equal(decideReview(join(root,'node_modules','lib'), 0, auto)[1], 2);
+    assert.equal(decideReview(join(root,'node_modules','KEEP.txt'), 1, auto)[0], 2);
+    assert.equal(decideReview(join(root,'node_modules','KEEP','child.bin'), 1)[0], 2);
+    assert.equal(effectiveReview(1,0,1), 0);
+    assert.equal(effectiveReview(2,1,0), 0);
+    assert.equal(effectiveReview(1,0,0), 1);
     assert.ok(!html.includes('fetch('));
     assert.ok(!html.includes('XMLHttpRequest'));
 
     // Volver a usar el mismo nombre no debe sustituir el HTML anterior.
     const existingHtml = join(dir, 'revision_ia.html');
     const secondHtml = join(dir, 'revision_ia_02.html');
-    const privateDir = join(dir, 'private-maps');
+    const mapsBeforeCollision = await readdir(privateDir);
     await writeFile(existingHtml, 'REVISION ANTERIOR, NO BORRAR', 'utf8');
     await writeFile(secondHtml, 'REVISION DOS, NO BORRAR', 'utf8');
     await assert.rejects(
-      saveAiReview(review, existingHtml, privateDir),
+      saveAiReview(review, metadata, existingHtml, privateDir),
       (error: unknown) => {
         assert.ok(error instanceof Error);
         assert.match(error.message, /Ya existe el archivo de revisión/);
@@ -80,7 +104,7 @@ async function main(): Promise<void> {
     );
     assert.equal(await readFile(existingHtml, 'utf8'), 'REVISION ANTERIOR, NO BORRAR');
     assert.equal(await readFile(secondHtml, 'utf8'), 'REVISION DOS, NO BORRAR');
-    assert.deepEqual(await readdir(privateDir), [], 'El mapa privado temporal debe limpiarse');
+    assert.deepEqual(await readdir(privateDir), mapsBeforeCollision, 'No debe crear un mapa privado adicional');
 
     // La captura de un vínculo o error debe impedir la aprobación global.
     const withError: TreeIndexRecord[] = data.slice(0, -1).concat([
@@ -94,13 +118,11 @@ async function main(): Promise<void> {
 
     await assert.rejects(buildAiReview(metadata), /no coinciden/);
 
-    // Inyección en un nombre: no debe convertirse en código HTML.
-    const injected = structuredClone(review);
-    injected.folders[0].relativePath = '<img src=x onerror=alert(1)>';
-    const escaped = renderAiReviewHtml(injected);
-    assert.ok(!escaped.includes('<img src=x onerror=alert(1)>'));
+    // La revisión anterior no puede publicarse sobre un índice cambiado.
+    await assert.rejects(saveAiReview({ ...review, previewId: randomUUID() }, metadata, join(dir, 'stale.html'), privateDir), /captura cambió/);
+    // La prueba de escapado HTML se realiza sobre el visor unificado anterior.
 
-    console.log('✓ [PASS] Tree -> revisión humana: lectura JSONL, protección, errores y HTML sin red');
+    console.log('✓ [PASS] Tree -> revisión humana unificada: reglas, herencia, protección, captura y HTML sin red');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

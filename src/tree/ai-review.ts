@@ -5,9 +5,10 @@
  */
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, type Hash } from 'node:crypto';
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { TREE_INDEX_SCHEMA, type TreeIndexRecord, type TreeScanMetadata } from '../core/inventory/tree-types';
+import { decideReview, type ReviewState } from './review-state';
 
 export const AI_REVIEW_SCHEMA = 'ansyswarden.tree-ai-review.v1' as const;
 const MAX_CANDIDATES = 60;
@@ -39,6 +40,7 @@ export interface AiReview {
   schema: typeof AI_REVIEW_SCHEMA;
   previewId: string;
   scanId: string;
+  indexDigest: string; // SHA-256 de los registros JSONL, normalizando el salto de línea
   capturedAt: string;
   generatedAt: string;
   complete: boolean;
@@ -59,6 +61,8 @@ interface Candidate {
   newest: number | null;
   oldest: number | null;
   categories: Map<AiFileCategory, { files: number; bytes: number }>;
+  ownState: ReviewState;
+  resolvedDescendant: boolean;
 }
 function pathKey(path: string): string {
   const normalized = resolve(path);
@@ -90,20 +94,27 @@ function kind(name: string): AiFolderKind {
   if (/^(temp|tmp|temporales?)$/i.test(name)) return 'temporal';
   return 'desconocido';
 }
+function candidatePriority(item: Candidate): number {
+  return item.ownState === 0 && !item.resolvedDescendant && item.errors === 0 && item.files > 0 ? 1 : 0;
+}
+function compareCandidate(a: Candidate, b: Candidate): number {
+  return candidatePriority(a) - candidatePriority(b) || a.sizeBytes - b.sizeBytes;
+}
 function addLargest(items: Candidate[], item: Candidate, limit: number): void {
   if (items.length < limit) { items.push(item); return; }
   let smallest = 0;
   for (let i = 1; i < items.length; i++) {
-    if (items[i].sizeBytes < items[smallest].sizeBytes) smallest = i;
+    if (compareCandidate(items[i], items[smallest]) < 0) smallest = i;
   }
-  if (item.sizeBytes > items[smallest].sizeBytes) items[smallest] = item;
+  if (compareCandidate(item, items[smallest]) > 0) items[smallest] = item;
 }
-async function* readRecords(indexPath: string): AsyncGenerator<TreeIndexRecord> {
+async function* readRecords(indexPath: string, digest: Hash): AsyncGenerator<TreeIndexRecord> {
   const stream = createReadStream(indexPath, { encoding: 'utf8' });
   const reader = createInterface({ input: stream, crlfDelay: Infinity });
   let lineNo = 0;
   try {
     for await (const line of reader) {
+      digest.update(line + '\n');
       if (!line.trim()) continue;
       lineNo++;
       if (lineNo > MAX_RECORDS || line.length > 65536) {
@@ -134,14 +145,26 @@ export async function buildAiReview(metadata: TreeScanMetadata, limit = MAX_CAND
   const candidates: Candidate[] = [];
   let entries = 0, files = 0, dirs = 0, errors = 0, summaries = 0, symlinks = 0, others = 0;
   let rootSummary: { sizeBytes: number; files: number } | undefined;
-  for await (const item of readRecords(resolve(metadata.indexPath))) {
+  const active = new Map<string, { ownState: ReviewState; resolvedDescendant: boolean }>();
+  const firstHash = createHash('sha256');
+  for await (const item of readRecords(resolve(metadata.indexPath), firstHash)) {
     if (typeof item.path !== 'string') throw new Error('Registro sin ruta.');
     const rel = childPath(root, item.path);
     if (rel === null) throw new Error('Ruta del índice fuera de la raíz: se bloquea la revisión.');
     if (item.record === 'entry') {
       entries++;
-      if (item.type === 'directory') dirs++;
-      else if (item.type === 'file') files++;
+      if (item.type === 'directory') {
+        dirs++;
+        const key = pathKey(item.path);
+        if (active.has(key)) throw new Error('Directorio duplicado en el índice.');
+        const ownState = decideReview(item.path, 0, undefined, root)[0];
+        active.set(key, { ownState, resolvedDescendant: false });
+      } else if (item.type === 'file') {
+        files++;
+        const parent = active.get(pathKey(dirname(item.path)));
+        if (!parent) throw new Error('Archivo sin directorio abierto en el índice.');
+        if (decideReview(item.path, 1, undefined, root)[0] !== 0) parent.resolvedDescendant = true;
+      }
       else if (item.type === 'symlink') symlinks++;
       else others++;
     } else if (item.record === 'error') errors++;
@@ -149,6 +172,15 @@ export async function buildAiReview(metadata: TreeScanMetadata, limit = MAX_CAND
       summaries++;
       if (![item.sizeBytes, item.files, item.directories, item.errors].every(isCount)) {
         throw new Error('Recuentos inválidos en un directorio.');
+      }
+      const key = pathKey(item.path);
+      const reviewState = active.get(key);
+      if (!reviewState) throw new Error('Resumen sin directorio abierto o duplicado.');
+      active.delete(key);
+      if (rel) {
+        const parent = active.get(pathKey(dirname(item.path)));
+        if (!parent) throw new Error('Directorio sin padre abierto en el índice.');
+        if (reviewState.ownState !== 0 || reviewState.resolvedDescendant) parent.resolvedDescendant = true;
       }
       if (!rel) {
         rootSummary = { sizeBytes: item.sizeBytes, files: item.files };
@@ -158,13 +190,13 @@ export async function buildAiReview(metadata: TreeScanMetadata, limit = MAX_CAND
         path: resolve(item.path), relativePath: rel,
         sizeBytes: item.sizeBytes, files: item.files,
         directories: item.directories, errors: item.errors,
-        newest: null, oldest: null, categories: new Map(),
+        newest: null, oldest: null, categories: new Map(), ...reviewState,
       }, limit);
     }
   }
   if (entries !== metadata.entries || files !== metadata.files || dirs !== metadata.directories
     || errors !== metadata.errors || symlinks !== metadata.symlinks
-    || others !== metadata.others || summaries !== dirs || !rootSummary
+    || others !== metadata.others || summaries !== dirs || active.size !== 0 || !rootSummary
     || rootSummary.files !== files || rootSummary.sizeBytes !== metadata.sizeBytes) {
     throw new Error('El índice y el manifiesto no coinciden: revisión bloqueada.');
   }
@@ -173,8 +205,10 @@ export async function buildAiReview(metadata: TreeScanMetadata, limit = MAX_CAND
   const complete = errors === 0 && symlinks === 0 && others === 0;
   // Segunda lectura SOLO del índice para agrupar fechas y tipos de archivo
   // por cada carpeta de la selección. No abre ningún fichero original.
+  const indexDigest = firstHash.digest('hex');
+  const secondHash = createHash('sha256');
   const lookup = new Map(candidates.map(item => [pathKey(item.path), item]));
-  for await (const record of readRecords(resolve(metadata.indexPath))) {
+  for await (const record of readRecords(resolve(metadata.indexPath), secondHash)) {
     if (record.record !== 'entry' || record.type !== 'file') continue;
     if (!isCount(record.sizeBytes) || typeof record.name !== 'string') {
       throw new Error('Tamaño o nombre de archivo inválido en la captura.');
@@ -199,6 +233,7 @@ export async function buildAiReview(metadata: TreeScanMetadata, limit = MAX_CAND
       parent = next;
     }
   }
+  if (secondHash.digest('hex') !== indexDigest) throw new Error('La captura cambió mientras se preparaba la revisión.');
   if (complete && candidates.some(item => {
     const totals = [...item.categories.values()];
     return totals.reduce((n, v) => n + v.files, 0) !== item.files
@@ -206,15 +241,17 @@ export async function buildAiReview(metadata: TreeScanMetadata, limit = MAX_CAND
   })) {
     throw new Error('El resumen de una carpeta no coincide con los registros de archivo.');
   }
-  candidates.sort((a,b) => b.sizeBytes - a.sizeBytes || a.relativePath.localeCompare(b.relativePath));
+  candidates.sort((a,b) => compareCandidate(b, a) || a.relativePath.localeCompare(b.relativePath));
   const folders = candidates.map(item => {
     const protectedName = item.relativePath.split(/[\\/]/).some(s => PRIVATE_PART.test(s) || KEEP_MARKER.test(s));
     const reason = !complete ? 'Captura con errores, enlaces simbólicos o entradas especiales: aprobación bloqueada.'
       : item.errors ? 'Carpeta con errores de lectura.'
       : protectedName ? 'Datos personales, copia o marcador KEEP: protegida.'
+      : item.ownState !== 0 ? 'Resuelta por reglas locales: no requiere IA.'
+      : item.resolvedDescendant ? 'Contiene entradas autónomas o protegidas: revisa las subcarpetas por separado.'
       : item.files === 0 ? 'Carpeta sin archivos.'
       : 'Se puede preparar una ficha para revisión IA; NO autoriza envío ni borrado.';
-    const eligible = complete && item.errors === 0 && !protectedName && item.files > 0;
+    const eligible = complete && !protectedName && candidatePriority(item) === 1;
     return {
       id: randomUUID(),
       path: item.path, relativePath: item.relativePath, eligible, reason,
@@ -229,7 +266,7 @@ export async function buildAiReview(metadata: TreeScanMetadata, limit = MAX_CAND
     };
   });
   return {
-    schema: AI_REVIEW_SCHEMA, previewId: randomUUID(), scanId: metadata.id,
+    schema: AI_REVIEW_SCHEMA, previewId: randomUUID(), scanId: metadata.id, indexDigest,
     capturedAt: metadata.createdAt, generatedAt: new Date().toISOString(),
     complete, totalDirectories: dirs, totalFiles: files, errors,
     shown: folders.length, omitted: Math.max(0, dirs - 1 - folders.length), folders,

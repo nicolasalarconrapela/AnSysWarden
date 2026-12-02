@@ -56,3 +56,53 @@ comprueba que el JSON **no incluya rutas ni nombres** antes de exportarlo.
 **Importante:** el HTML sí contiene rutas reales y no debe compartirse. El JSON
 descargado sigue siendo una **propuesta para revisión posterior**, sin red ni
 permiso de borrado. Si hay errores en la captura, ninguna carpeta es aprobable.
+
+## Revisión priorizada en Tree · FASE 04.A.1
+
+```bash
+./ansys tree ai-preview --latest --out revision_ia_03.html
+```
+
+El comando abre **el mismo visor de columnas de Tree**, no un visor de
+tarjetas. Por defecto muestra las ramas pendientes. Los accesos rápidos
+**Revisar / Autónomo / Todo** distinguen el trabajo pendiente del resuelto.
+Autónomo incluye protección; no significa autorización de borrado.
+
+Las reglas locales se heredan hacia abajo. Una excepción protegida en
+una rama de caché o un error impide resolver íntegramente esa rama.
+Los padres muestran la cuenta de pendientes y conservan la jerarquía.
+Los grupos virtuales no se incluyen en los contadores globales.
+
+Cada cabecera permite ordenar entre hermanos y combinar filtros:
+nombre, tamaños y unidades, fechas, tipo/extensión, decisión, origen y
+selección IA. Las columnas tienen cabecera fija y permiten ajustar anchuras.
+Los padres que solo aportan contexto no son seleccionables al filtrar.
+
+Solo pueden seleccionarse carpetas pendientes con una ficha preparada y
+sin descendientes autónomos o protegidos. Se priorizan esas carpetas
+dentro del límite de 60 fichas; todas las entradas siguen visibles en Tree.
+La selección múltiple se limita a filas realmente mostradas en la página
+actual. No se permite seleccionar simultáneamente padre e hijo.
+
+La exportación contiene IDs y perfiles agregados, sin rutas ni nombres.
+Puede recuperarse explícitamente en la misma vista y captura mediante su
+JSON exportado; se comprueba la huella SHA-256 de los registros JSONL
+(normalizando saltos de línea) y los perfiles. Si cambia la captura,
+se exige una revisión nueva. No se reutiliza automáticamente una aprobación
+en capturas diferentes. La huella no acredita que el disco en vivo siga igual.
+
+No hay comunicación de red, inferencia ni borrado. El HTML y el mapa
+privado permanecen en el PC; **no compartir ni subir a Git**.
+
+### Validación manual de la tabla
+
+- [ ] Se abre en modo Revisar y se distinguen los autónomos y protegidos.
+- [ ] Una excepción KEEP bajo node_modules bloquea la rama completa.
+- [ ] Los filtros de cabecera se combinan y mantienen padres de contexto.
+- [ ] Ordenar por tamaño no separa padres de hijos.
+- [ ] Seleccionar filas elegibles, cambiar filtros y comprobar que la selección permanece.
+- [ ] No seleccionar una carpeta y sus descendientes a la vez.
+- [ ] Exportar, desmarcar, recuperar el JSON de esta misma vista.
+- [ ] Rechazar un JSON modificado o perteneciente a otra vista.
+- [ ] Conservar un HTML existente (usar otro nombre).
+- [ ] Confirmar que no hay peticiones de red ni modificación del índice.

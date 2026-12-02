@@ -208,3 +208,8 @@ $RECYCLE.BIN/
 !/tests/resultados/**/
 !/tests/resultados/**/.gitkeep
 !/tests/resultados/README.md
+
+# Revisiones privadas de Tree: contienen rutas y metadatos locales
+/revision_ia*.html
+/ai_review*.html
+/tree-ai-revision-*.json
