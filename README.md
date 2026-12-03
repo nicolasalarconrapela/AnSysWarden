@@ -659,3 +659,28 @@ npm run typecheck
 ```
 
 Then verify from the second device that `/api/health`, the AI job queue, result submission, and the E2E path work correctly.
+
+## Personalizar columnas · FASE 04.A.2
+
+El mismo visor Tree permite reorganizar sus diez columnas:
+
+- Arrastra una cabecera para colocarla antes o después de otra.
+- Arrastra su borde derecho para ajustar la anchura.
+- Un clic en la cabecera abre los filtros, el orden y las acciones de columna.
+- El botón **Columnas ⚙** permite mostrar, ocultar, mover con flechas,
+  fijar y restablecer la distribución. Nombre no se puede ocultar.
+- Las columnas fijadas forman un bloque a la izquierda; para mover una
+  fuera de él, desfíjala primero. Si la ventana es demasiado estrecha,
+  el anclaje se suspende temporalmente.
+- Los filtros y la selección IA no cambian al reorganizar la tabla.
+  Si ocultas una columna filtrada, se indica que conserva un filtro activo.
+- Las preferencias se guardan en localStorage cuando está permitido,
+  separadas para exploración y revisión. En páginas locales file://
+  la persistencia puede depender del navegador y del nombre del HTML.
+  **Guardar distribución JSON / Cargar distribución JSON** permite reutilizar
+  la configuración entre distintos HTML. Ese JSON solo contiene claves,
+  anchuras y preferencias de columnas; no contiene datos de inventario.
+
+En revisión IA, el orden inicial es Nombre, Decisión, Origen, IA, Tamaño
+y las demás columnas. En exploración normal se conserva el orden anterior.
+Restablecer columnas no borra selecciones, filtros ni decisiones.

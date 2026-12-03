@@ -127,7 +127,29 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
 .foot{position:sticky;bottom:0;background:#1c1c1c;border-top:1px solid var(--line);padding:7px 18px;display:flex;align-items:center;gap:12px}
 .foot button{background:#303030;color:var(--text);border:1px solid #555;border-radius:4px;padding:5px 12px;cursor:pointer}
 #status{color:var(--muted)}.empty-state{padding:30px;text-align:center;color:var(--muted)}
+
+.columns-header button[data-col="name"]{text-align:left}
+.columns-header button:first-child:not([data-col="name"]){text-align:right}
+.columns-header button[draggable="true"]{cursor:grab;user-select:none;touch-action:pan-x}
+.columns-header button[hidden]{display:none!important}
+.columns-header button.drop-before{box-shadow:inset 3px 0 #8ec5ff}
+.columns-header button.drop-after{box-shadow:inset -3px 0 #8ec5ff}
+.columns-header button.drag-source{opacity:.55}
+.columns-header button.pinned-column{background:#292c31}
+.content>.pinned-column{background:#1b1b1b}
+.row:hover .content>.pinned-column{background:#262626}
+.row.error .content>.pinned-column{background:#302323}
+.content>[data-col]{min-width:0}
+.column-settings-list{display:grid;gap:6px;max-height:48vh;overflow:auto}
+.column-settings-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #444;padding:5px 0}
+.column-settings-row strong{flex:1;min-width:130px}
+.column-settings-row button,.column-settings-actions button{background:#303030;color:var(--text);border:1px solid #555;border-radius:4px;padding:5px 9px;cursor:pointer;margin:0}
+.column-settings-row button:disabled{opacity:.4;cursor:default}
+.column-settings-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#columnSettings{max-height:90vh;overflow:auto}
+#columnSettingsStatus{min-height:1.4em}
 </style>
+<style id="columnGeometry"></style>
 </head>
 <body>
 <header>
@@ -161,6 +183,8 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     <button id="reviewAuto" type="button" aria-pressed="false">✓ Autónomo <strong id="autoCount">—</strong></button>
     <button id="reviewAll" type="button" aria-pressed="true">Todo</button>
     <button id="clearColumnFilters" type="button">Limpiar filtros de columnas</button>
+    <button id="configureColumns" type="button">Columnas ⚙</button>
+    <span id="columnLayoutStatus" class="review-note" role="status"></span>
     <span class="review-note" id="reviewSummary"></span>
   </div>
   <div class="review-toolbar" id="aiToolbar" hidden>
@@ -196,6 +220,18 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
 </div>
 <main><div class="tree"><div class="columns-header" id="columnHeaders"><button data-col="name" type="button">Nombre (archivos) ▾</button><button data-col="size" type="button">Tamaño lógico ▾</button><button data-col="allocated" type="button">Ocupado en archivos ▾</button><button data-col="modified" type="button">Última modificación ▾</button><button data-col="created" type="button">Creación ▾</button><button data-col="accessed" type="button">Último acceso registrado ▾</button><button data-col="type" type="button">Tipo ▾</button><button data-col="state" type="button">Decisión ▾</button><button data-col="origin" type="button">Origen ▾</button><button data-col="selected" type="button">IA ▾</button></div><div id="rows"><div class="empty-state">Preparando árbol…</div></div></div></main>
 <div id="columnMenu" class="filter-panel" hidden></div>
+<dialog id="columnSettings" class="review-dialog">
+<h2>Personalizar columnas</h2>
+<p class="review-note">Arrastra las cabeceras para moverlas. Las flechas de este menú permiten hacerlo también con teclado. Las columnas fijadas quedan a la izquierda. Para mover una columna fuera de ese bloque, desfíjala primero. Nombre siempre permanece visible.</p>
+<div id="columnSettingsList" class="column-settings-list"></div>
+<p id="columnSettingsStatus" role="status" class="review-note"></p>
+<div class="column-settings-actions">
+<button id="resetColumns" type="button">Restablecer distribución</button>
+<button id="exportColumns" type="button">Guardar distribución JSON</button>
+<button id="importColumns" type="button">Cargar distribución JSON</button>
+<input id="importColumnsFile" type="file" accept=".json,application/json" hidden>
+<button id="closeColumnSettings" type="button">Cerrar</button>
+</div></dialog>
 <dialog id="reviewDialog" class="review-dialog"><h2>Datos exactos de la selección</h2><p>Propuesta local; no se ha enviado nada. No autoriza envío ni borrado.</p><pre id="reviewJson" class="review-json"></pre><button id="closeReviewDialog" type="button">Cerrar</button></dialog>
 <div class="foot">
   <span id="status" role="status">Preparando índice…</span>
@@ -716,7 +752,10 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       box.addEventListener('change', () => { if (box.checked) addSelected(id); else selected.delete(id); updateSelection(); refreshRows(); });
       aiCell.append(box);
     } else aiCell.textContent = '—';
-    content.append(treeCell, size, allocatedCell, modifiedCell, createdCell, accessedCell, kind, decisionCell, originCell, aiCell);
+    const cells = {name:treeCell,size,allocated:allocatedCell,modified:modifiedCell,created:createdCell,accessed:accessedCell,type:kind,state:decisionCell,origin:originCell,selected:aiCell};
+    for (const key of visibleColumnKeys(columnLayout)) {
+      const cell=cells[key];cell.dataset.col=key;content.append(cell);
+    }
     row.append(bar, content);
     if (hasChildren) {
       row.style.cursor = 'pointer';
@@ -897,8 +936,10 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       const key=button.dataset.col;
       button.setAttribute('aria-pressed',String(columnFilters.has(key)));
       if(!button.dataset.label)button.dataset.label=button.textContent.replace(/ ▾$/,'');
-      button.textContent=button.dataset.label+(sortColumn===key?(sortDirection===1?' ↑':' ↓'):' ▾')+(columnFilters.has(key)?' •':'');
+      button.textContent=(columnLayout.pinned.includes(key)?'📌 ':'')+button.dataset.label+(sortColumn===key?(sortDirection===1?' ↑':' ↓'):' ▾')+(columnFilters.has(key)?' •':'');
+      button.setAttribute('aria-sort',sortColumn===key?(sortDirection===1?'ascending':'descending'):'none');
     }
+    updateLayoutStatus();
   }
   function openMenu(button) {
     const key=button.dataset.col;
@@ -909,6 +950,10 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     action('↑ Orden ascendente',()=>{sortColumn=key;sortDirection=1;updateHeaders();refreshRows();close();});
     action('↓ Orden descendente',()=>{sortColumn=key;sortDirection=-1;updateHeaders();refreshRows();close();});
     action('Quitar filtro',()=>{columnFilters.delete(key);updateHeaders();refreshRows();close();});
+    action('← Mover a la izquierda',()=>{moveByStep(key,-1);close();});
+    action('Mover a la derecha →',()=>{moveByStep(key,1);close();});
+    action(columnLayout.pinned.includes(key)?'Desinmovilizar columna':'Inmovilizar a la izquierda',()=>{togglePinned(key);close();});
+    if(key!=='name')action('Ocultar columna',()=>{toggleVisible(key);close();});
     const old=columnFilters.get(key)?.config;
     function choose(label,values,value) {const l=document.createElement('label');l.textContent=label;const select=document.createElement('select');for(const [v,t] of values){const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o);}select.value=value;l.append(select);menu.append(l);return select;}
     let predicate, config;
@@ -944,30 +989,237 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     menu.style.left=Math.max(4,Math.min(rect.left,innerWidth-menu.offsetWidth-8))+'px';
     menu.style.top=Math.max(4,Math.min(rect.bottom,innerHeight-menu.offsetHeight-8))+'px';
   }
-  // Anchuras locales: arrastrar el borde derecho de una cabecera.
-  let resize = null, suppressMenu = false;
-  const viewport = rowsHost.parentElement;
-  for (const button of filterButtons) {
-    button.title='Filtrar u ordenar; arrastra el borde derecho para cambiar anchura';
+  // COLUMN_LAYOUT_MODEL_BEGIN
+  // Modelo puro, independiente de los datos y de la selección IA.
+  const COLUMN_KEYS=['name','size','allocated','modified','created','accessed','type','state','origin','selected'];
+  const REVIEW_ORDER=['name','state','origin','selected','size','allocated','modified','created','accessed','type'];
+  const DEFAULT_WIDTHS={name:340,size:145,allocated:165,modified:170,created:160,accessed:190,type:100,state:180,origin:130,selected:80};
+  function clampWidth(key,width) {
+    return Math.max(key==='name'?160:70,Math.min(1200,Math.round(Number.isFinite(width)?width:DEFAULT_WIDTHS[key])));
+  }
+  function defaultColumnLayout(isReview) {
+    return {version:1,order:[...(isReview?REVIEW_ORDER:COLUMN_KEYS)],hidden:[],pinned:['name'],widths:{...DEFAULT_WIDTHS}};
+  }
+  function normalizeColumnLayout(raw,isReview) {
+    const base=defaultColumnLayout(isReview);
+    if(!raw||raw.version!==1)return base;
+    const validList=value=>Array.isArray(value)?[...new Set(value.filter(k=>COLUMN_KEYS.includes(k)))]:[];
+    const order=validList(raw.order);
+    for(const key of base.order)if(!order.includes(key))order.push(key);
+    const hidden=validList(raw.hidden).filter(k=>k!=='name');
+    const pinned=validList(raw.pinned).filter(k=>!hidden.includes(k));
+    const widths=Object.fromEntries(COLUMN_KEYS.map(k=>[k,clampWidth(k,raw.widths?.[k])]));
+    return {version:1,order:[...order.filter(k=>pinned.includes(k)),...order.filter(k=>!pinned.includes(k))],hidden,pinned,widths};
+  }
+  function visibleColumnKeys(layout) {return layout.order.filter(k=>!layout.hidden.includes(k));}
+  function moveColumn(layout,key,target,after,isReview) {
+    if(key===target||!COLUMN_KEYS.includes(key)||!COLUMN_KEYS.includes(target))return layout;
+    if(layout.pinned.includes(key)!==layout.pinned.includes(target))return layout;
+    const order=layout.order.filter(k=>k!==key);
+    order.splice(order.indexOf(target)+(after?1:0),0,key);
+    return normalizeColumnLayout({...layout,order},isReview);
+  }
+  function changeColumnVisibility(layout,key,isReview) {
+    if(key==='name'||!COLUMN_KEYS.includes(key))return layout;
+    const hidden=layout.hidden.includes(key)?layout.hidden.filter(k=>k!==key):[...layout.hidden,key];
+    return normalizeColumnLayout({...layout,hidden},isReview);
+  }
+  function changeColumnPin(layout,key,isReview) {
+    if(!COLUMN_KEYS.includes(key)||layout.hidden.includes(key))return layout;
+    const pinned=layout.pinned.includes(key)?layout.pinned.filter(k=>k!==key):[...layout.pinned,key];
+    return normalizeColumnLayout({...layout,pinned},isReview);
+  }
+  function columnGeometryFor(layout,viewportWidth) {
+    const keys=visibleColumnKeys(layout);
+    const widths=keys.map(k=>layout.widths[k]);
+    const pinnedWidth=keys.filter(k=>layout.pinned.includes(k)).reduce((n,k)=>n+layout.widths[k],0);
+    // No ocultar toda la tabla en ventanas pequeñas: suspender temporalmente
+    // el anclaje, sin perder la preferencia del usuario.
+    const suspended=layout.pinned.length>0&&pinnedWidth+24>Math.max(0,viewportWidth-100)&&widths.reduce((n,w)=>n+w,0)+24>viewportWidth;
+    const offsets={};let offset=12;
+    if(!suspended)for(const key of keys)if(layout.pinned.includes(key)){offsets[key]=offset;offset+=layout.widths[key];}
+    return {keys,widths,minWidth:widths.reduce((n,w)=>n+w,0)+24,offsets,suspended};
+  }
+  // COLUMN_LAYOUT_MODEL_END
+  const viewport=rowsHost.parentElement;
+  const headerHost=document.getElementById('columnHeaders');
+  const layoutDialog=document.getElementById('columnSettings');
+  const layoutStatus=document.getElementById('columnLayoutStatus');
+  const settingsStatus=document.getElementById('columnSettingsStatus');
+  const storageKey='ansyswarden.tree.columns.v1.'+(review?'review':'explore');
+  let storageAvailable=true;
+  let columnLayout=defaultColumnLayout(Boolean(review));
+  try {
+    const saved=localStorage.getItem(storageKey);
+    if(saved)columnLayout=normalizeColumnLayout(JSON.parse(saved),Boolean(review));
+  } catch { storageAvailable=false; }
+  let geometry;
+  let resize=null, suppressMenu=false, draggedKey=null;
+  for(const button of filterButtons)button.dataset.label=button.textContent.replace(/ ▾$/,'');
+  function persistLayout() {
+    try {localStorage.setItem(storageKey,JSON.stringify(columnLayout));storageAvailable=true;}
+    catch {storageAvailable=false;}
+    updateLayoutStatus();
+  }
+  function updateLayoutStatus() {
+    const hiddenFilters=columnLayout.hidden.filter(k=>columnFilters.has(k));
+    const notes=[];
+    if(hiddenFilters.length)notes.push('Filtros activos en columnas ocultas: '+hiddenFilters.map(k=>filterButtons.find(b=>b.dataset.col===k).dataset.label).join(', '));
+    if(columnLayout.hidden.includes(sortColumn))notes.push('Orden por columna oculta: '+filterButtons.find(b=>b.dataset.col===sortColumn).dataset.label);
+    if(geometry?.suspended)notes.push('Anclaje suspendido: ventana estrecha');
+    if(!storageAvailable)notes.push('Sin almacenamiento local; guarda distribución JSON');
+    layoutStatus.textContent=notes.join(' · ');
+  }
+  function applyGeometry() {
+    geometry=columnGeometryFor(columnLayout,viewport.clientWidth);
+    viewport.style.setProperty('--tree-columns',geometry.widths.map(n=>n+'px').join(' '));
+    viewport.style.setProperty('--tree-min-width',geometry.minWidth+'px');
+    // Reglas por clave fija, nunca por índice visible ni por contenido de una ruta.
+    document.getElementById('columnGeometry').textContent=Object.entries(geometry.offsets).map(([key,left])=>
+      '#columnHeaders>[data-col="'+key+'"],.content>[data-col="'+key+'"]{position:sticky;left:'+left+'px;z-index:3;align-self:stretch;display:flex;align-items:center;background:#202020;box-shadow:1px 0 #444}' +
+      '.content>[data-col="'+key+'"]:not([data-col="name"]){justify-content:'+(key==='selected'?'center':'flex-end')+'}' +
+      '.row:hover .content>[data-col="'+key+'"]{background:#262626}').join('\n');
+    for(const button of filterButtons)button.classList.toggle('pinned-column',Object.prototype.hasOwnProperty.call(geometry.offsets,button.dataset.col));
+    updateLayoutStatus();
+  }
+  function applyColumnLayout(save=true) {
+    const buttonsByKey=new Map(filterButtons.map(b=>[b.dataset.col,b]));
+    for(const key of columnLayout.order){
+      const button=buttonsByKey.get(key);
+      button.hidden=columnLayout.hidden.includes(key);
+      headerHost.append(button);
+    }
+    // El selector [hidden] evita que una regla sticky muestre una cabecera oculta.
+    applyGeometry();updateHeaders();
+    if(save)persistLayout();
+    render();
+    if(layoutDialog.open)renderSettings();
+  }
+  function moveByStep(key,delta) {
+    const group=visibleColumnKeys(columnLayout).filter(k=>columnLayout.pinned.includes(k)===columnLayout.pinned.includes(key));
+    const index=group.indexOf(key),target=group[index+delta];
+    if(!target)return;
+    columnLayout=moveColumn(columnLayout,key,target,delta>0,Boolean(review));
+    applyColumnLayout();
+  }
+  function toggleVisible(key) {
+    columnLayout=changeColumnVisibility(columnLayout,key,Boolean(review));
+    applyColumnLayout();
+  }
+  function togglePinned(key) {
+    columnLayout=changeColumnPin(columnLayout,key,Boolean(review));
+    applyColumnLayout();
+  }
+  function focusSetting(key,action) {
+    const row=document.querySelector('[data-setting-key="'+key+'"]');
+    const control=row?.querySelector('[data-setting="'+action+'"]');
+    (control&&!control.disabled?control:row?.querySelector('button:not(:disabled),input:not(:disabled)'))?.focus();
+  }
+  function renderSettings() {
+    const list=document.getElementById('columnSettingsList');list.replaceChildren();
+    for(const key of columnLayout.order){
+      const row=document.createElement('div');row.className='column-settings-row';row.dataset.settingKey=key;
+      const visible=document.createElement('input');visible.type='checkbox';visible.checked=!columnLayout.hidden.includes(key);visible.disabled=key==='name';
+      const label=document.createElement('strong');label.textContent=filterButtons.find(b=>b.dataset.col===key).dataset.label;
+      visible.setAttribute('aria-label','Mostrar '+label.textContent);
+      visible.onchange=()=>{toggleVisible(key);focusSetting(key,'visibility');};
+      visible.dataset.setting='visibility';
+      row.append(visible,label);
+      const group=visibleColumnKeys(columnLayout).filter(k=>columnLayout.pinned.includes(k)===columnLayout.pinned.includes(key)), index=group.indexOf(key);
+      const add=(title,fn,disabled=false)=>{const b=document.createElement('button');b.type='button';b.textContent=title;b.disabled=disabled;b.onclick=fn;row.append(b);};
+      add('←',()=>{moveByStep(key,-1);focusSetting(key,'left');},index<=0);
+      row.lastChild.dataset.setting='left';
+      row.lastChild.setAttribute('aria-label','Mover '+label.textContent+' a la izquierda');
+      add('→',()=>{moveByStep(key,1);focusSetting(key,'right');},index<0||index>=group.length-1);
+      row.lastChild.dataset.setting='right';
+      row.lastChild.setAttribute('aria-label','Mover '+label.textContent+' a la derecha');
+      add(columnLayout.pinned.includes(key)?'Desfijar':'Fijar',()=>{togglePinned(key);focusSetting(key,'pin');},!visible.checked);
+      row.lastChild.dataset.setting='pin';
+      list.append(row);
+    }
+    settingsStatus.textContent=storageAvailable?'Preferencias locales del navegador. Para reutilizar en otro HTML, guarda el JSON.':'El navegador no permite guardar preferencias aquí. Usa el JSON.';
+  }
+  document.getElementById('configureColumns').onclick=()=>{menu.hidden=true;renderSettings();layoutDialog.showModal();};
+  document.getElementById('closeColumnSettings').onclick=()=>layoutDialog.close();
+  document.getElementById('resetColumns').onclick=()=>{columnLayout=defaultColumnLayout(Boolean(review));applyColumnLayout();};
+  document.getElementById('exportColumns').onclick=()=>{
+    const blob=new Blob([JSON.stringify({schema:'ansyswarden.tree-columns.v1',layout:columnLayout},null,2)+'\n'],{type:'application/json'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='ansyswarden-columnas.json';document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+  const importFile=document.getElementById('importColumnsFile');
+  document.getElementById('importColumns').onclick=()=>importFile.click();
+  importFile.onchange=async()=>{
+    const file=importFile.files?.[0];importFile.value='';
+    if(!file)return;
+    try{
+      if(file.size>65536)throw new Error('Archivo demasiado grande');
+      const data=JSON.parse(await file.text());
+      if(data?.schema!=='ansyswarden.tree-columns.v1'||data.layout?.version!==1||!Array.isArray(data.layout.order))throw new Error('Formato de columnas no válido');
+      columnLayout=normalizeColumnLayout(data.layout,Boolean(review));applyColumnLayout();
+      settingsStatus.textContent='Distribución recuperada. La selección y los filtros no se han modificado.';
+    }catch(error){settingsStatus.textContent='No se ha cargado la distribución: '+error.message;}
+  };
+  // Mover y redimensionar son gestos distintos: el borde derecho solo cambia ancho.
+  function clearDropMarkers(){for(const b of filterButtons)b.classList.remove('drop-before','drop-after');}
+  function finishResize(button,event,cancelled=false){
+    if(resize?.button!==button)return;
+    if(cancelled)columnLayout.widths[resize.key]=resize.width;
+    resize=null;button.draggable=true;applyGeometry();if(!cancelled)persistLayout();
+    if(button.hasPointerCapture(event.pointerId))button.releasePointerCapture(event.pointerId);
+    setTimeout(()=>suppressMenu=false,0);
+  }
+  for(const button of filterButtons){
+    button.draggable=true;
+    button.title='Arrastra para mover; borde derecho para ajustar ancho; clic para filtrar';
     button.addEventListener('pointermove',event=>{
-      button.style.cursor = resize || button.getBoundingClientRect().right-event.clientX<8 ? 'col-resize' : 'pointer';
-      if (!resize || resize.button !== button) return;
-      const widths=resize.widths.slice();
-      widths[resize.index]=Math.max(70,resize.widths[resize.index]+event.clientX-resize.start);
-      viewport.style.setProperty('--tree-columns',widths.map(n=>n+'px').join(' '));
-      viewport.style.setProperty('--tree-min-width',(widths.reduce((a,b)=>a+b,0)+24)+'px');
+      button.style.cursor=resize||button.getBoundingClientRect().right-event.clientX<8?'col-resize':'grab';
+      if(resize?.button!==button)return;
+      columnLayout.widths[resize.key]=clampWidth(resize.key,resize.width+event.clientX-resize.start);
+      applyGeometry();
     });
     button.addEventListener('pointerdown',event=>{
-      if(button.getBoundingClientRect().right-event.clientX>=8)return;
-      const widths=getComputedStyle(button.parentElement).gridTemplateColumns.split(/\s+/).map(parseFloat);
-      if(widths.length!==filterButtons.length || widths.some(n=>!Number.isFinite(n)))return;
-      resize={button,index:filterButtons.indexOf(button),widths,start:event.clientX};
-      suppressMenu=true;button.setPointerCapture(event.pointerId);event.preventDefault();
+      if(event.button!==0||button.getBoundingClientRect().right-event.clientX>=8)return;
+      resize={button,key:button.dataset.col,width:columnLayout.widths[button.dataset.col],start:event.clientX};
+      button.draggable=false;suppressMenu=true;button.setPointerCapture(event.pointerId);event.preventDefault();
     });
-    const finish=()=>{if(resize?.button===button){resize=null;setTimeout(()=>suppressMenu=false,0);}};
-    button.addEventListener('pointerup',finish);button.addEventListener('pointercancel',finish);
-    button.onclick=()=>{if(!suppressMenu)openMenu(button);};
+    button.addEventListener('pointerup',event=>finishResize(button,event));
+    button.addEventListener('pointercancel',event=>finishResize(button,event,true));
+    button.addEventListener('lostpointercapture',event=>finishResize(button,event,true));
+    button.addEventListener('dragstart',event=>{
+      if(resize){event.preventDefault();return;}
+      draggedKey=button.dataset.col;menu.hidden=true;button.classList.add('drag-source');
+      event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',draggedKey);
+    });
+    button.addEventListener('dragover',event=>{
+      if(!draggedKey||draggedKey===button.dataset.col)return;
+      clearDropMarkers();
+      if(columnLayout.pinned.includes(draggedKey)!==columnLayout.pinned.includes(button.dataset.col))return;
+      event.preventDefault();event.dataTransfer.dropEffect='move';
+      const rect=button.getBoundingClientRect();
+      button.classList.add(event.clientX>rect.left+rect.width/2?'drop-after':'drop-before');
+    });
+    button.addEventListener('dragleave',()=>button.classList.remove('drop-before','drop-after'));
+    button.addEventListener('drop',event=>{
+      if(!draggedKey)return;
+      event.preventDefault();
+      const rect=button.getBoundingClientRect();
+      columnLayout=moveColumn(columnLayout,draggedKey,button.dataset.col,event.clientX>rect.left+rect.width/2,Boolean(review));
+      draggedKey=null;for(const b of filterButtons)b.classList.remove('drag-source');
+      clearDropMarkers();suppressMenu=true;applyColumnLayout();setTimeout(()=>suppressMenu=false,0);
+    });
+    button.addEventListener('dragend',()=>{
+      draggedKey=null;button.classList.remove('drag-source');clearDropMarkers();
+      suppressMenu=true;setTimeout(()=>suppressMenu=false,0);
+    });
+    button.onclick=()=>{if(!suppressMenu&&!draggedKey)openMenu(button);};
   }
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>applyGeometry()).observe(viewport);
+  else window.addEventListener('resize',applyGeometry);
+  // Aplicar la distribución inicial sin tocar filtros, decisiones o selección.
+  for(const key of columnLayout.order){const b=filterButtons.find(x=>x.dataset.col===key);b.hidden=columnLayout.hidden.includes(key);headerHost.append(b);}
+  applyGeometry();
   document.getElementById('clearColumnFilters').onclick=()=>{columnFilters.clear();sortColumn='size';sortDirection=-1;updateHeaders();refreshRows();menu.hidden=true;};
   document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.hidden=true;});
   document.addEventListener('click',e=>{if(!menu.contains(e.target)&&!e.target.closest('#columnHeaders'))menu.hidden=true;});

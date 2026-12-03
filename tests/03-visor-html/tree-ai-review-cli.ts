@@ -75,6 +75,50 @@ async function main(): Promise<void> {
     assert.ok(!html.includes('<img src=x onerror=alert(1)>'));
     assert.ok(!html.includes('class="card"'));
     assert.ok(html.includes('renderedIds'));
+    assert.ok(html.includes('id="configureColumns"'));
+    assert.ok(html.includes('id="columnSettings"'));
+    assert.ok(html.includes('id="columnGeometry"'));
+    const layoutSource = html.split('// COLUMN_LAYOUT_MODEL_BEGIN')[1]?.split('// COLUMN_LAYOUT_MODEL_END')[0];
+    assert.ok(layoutSource, 'El modelo de columnas debe estar en el visor generado');
+    // El modelo puro es el mismo JavaScript que utiliza el navegador.
+    // No requiere DOM, red, dispositivos ni acceso a archivos personales.
+    const model = new Function(layoutSource + '\nreturn {defaultColumnLayout,normalizeColumnLayout,visibleColumnKeys,moveColumn,changeColumnVisibility,changeColumnPin,columnGeometryFor,clampWidth};')();
+    const initial = model.defaultColumnLayout(true);
+    assert.deepEqual(initial.order.slice(0, 4), ['name','state','origin','selected']);
+    assert.equal(model.defaultColumnLayout(false).order[1], 'size');
+    const moved = model.moveColumn(initial, 'selected', 'state', false, true);
+    assert.deepEqual(moved.order.slice(0, 4), ['name','selected','state','origin']);
+    const pinned = model.changeColumnPin(moved, 'state', true);
+    assert.deepEqual(pinned.order.slice(0, 2), ['name','state']);
+    assert.equal(model.moveColumn(initial,'size','name',false,true), initial);
+    const hidden = model.changeColumnVisibility(pinned, 'state', true);
+    assert.ok(!model.visibleColumnKeys(hidden).includes('state'));
+    assert.ok(!hidden.pinned.includes('state'));
+    assert.ok(model.visibleColumnKeys(model.changeColumnVisibility(hidden,'state',true)).includes('state'));
+    assert.equal(model.changeColumnVisibility(initial,'name',true), initial);
+    const corrupt = model.normalizeColumnLayout({
+      version:1, order:['size','size','unknown'], hidden:['name','size'],
+      pinned:['size','name'], widths:{name:1,size:99999,state:'invalid'},
+    }, true);
+    assert.equal(new Set(corrupt.order).size,10);
+    assert.equal(corrupt.widths.name,160);
+    assert.equal(corrupt.widths.size,1200);
+    assert.ok(!corrupt.hidden.includes('name'));
+    assert.ok(!corrupt.pinned.includes('size'));
+    const wide = model.columnGeometryFor(pinned,1600);
+    assert.equal(wide.offsets.name,12);
+    assert.equal(wide.offsets.state,352);
+    const narrow = model.columnGeometryFor(pinned,350);
+    assert.equal(narrow.suspended,true);
+    assert.deepEqual(narrow.offsets,{});
+    assert.equal(model.columnGeometryFor({...initial,pinned:initial.order},500).suspended,true);
+    assert.deepEqual(model.normalizeColumnLayout(JSON.parse(JSON.stringify(moved)),true),moved);
+    assert.ok(html.includes('ansyswarden.tree.columns.v1.'));
+    assert.ok(html.includes('ansyswarden.tree-columns.v1'));
+    const browserScript = html.match(/<script>\s*([\s\S]*?)<\/script>/)?.[1];
+    assert.ok(browserScript);
+    assert.doesNotThrow(() => new Function(browserScript));
+
     const auto = decideReview(join(root, 'node_modules'), 0);
     assert.equal(auto[0], 1);
     assert.equal(decideReview(join(root,'node_modules','lib'), 0, auto)[1], 2);
