@@ -109,7 +109,7 @@ privado permanecen en el PC; **no compartir ni subir a Git**.
 
 ## Personalizar columnas · FASE 04.A.2
 
-El mismo visor Tree permite reorganizar sus diez columnas:
+El mismo visor Tree permite reorganizar sus once columnas:
 
 - Arrastra una cabecera para colocarla antes o después de otra.
 - Arrastra su borde derecho para ajustar la anchura.
@@ -143,3 +143,22 @@ Restablecer columnas no borra selecciones, filtros ni decisiones.
 - [ ] Cerrar y abrir el mismo HTML; comprobar persistencia si el navegador la permite.
 - [ ] Exportar/importar el JSON de distribución en otro HTML.
 - [ ] Restablecer columnas sin perder filtros ni selección.
+
+### Tamaño relativo (%)
+
+Las barras de tamaño ya no colorean el fondo de las filas. La nueva columna
+**Tamaño relativo (%)** muestra una barra y un porcentaje calculados respecto
+al tamaño lógico total inventariado. Se puede mover, ocultar, fijar,
+redimensionar, ordenar y filtrar por intervalo de porcentaje. No representa
+espacio físico ocupado ni recuperable. Los tamaños de padres e hijos se
+solapan: no se deben sumar sus porcentajes. En un inventario vacío o una
+entrada con error se muestra —. Los filtros de tabla no cambian el denominador.
+
+Las distribuciones anteriores mantienen su orden relativo, anchuras,
+visibilidad y anclaje; se inserta la nueva columna junto a Tamaño lógico
+(si estaba presente, y respetando el bloque de columnas fijadas).
+
+Comprobación manual: verificar que ninguna barra invade otras columnas,
+que la raíz muestra 100 % en una captura no vacía, que una entrada vacía
+muestra 0 %, que los filtros no alteran los porcentajes y que la nueva
+columna se puede mover y ocultar sin alterar la selección IA.

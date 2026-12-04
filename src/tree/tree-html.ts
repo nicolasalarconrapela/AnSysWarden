@@ -100,7 +100,7 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
 .summary{padding:9px 18px;background:#1b1b1b;border-bottom:1px solid var(--line)}.summary strong{color:var(--text)}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.toolbar input,.toolbar select,.toolbar button{background:#222;color:var(--text);border:1px solid #3b3b3b;border-radius:5px;padding:7px 9px}
 .toolbar input{min-width:280px;flex:1}.toolbar button{cursor:pointer}.unit-label{align-self:center;color:var(--muted)}.toolbar button:hover{border-color:#777}
-.tree{width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;--tree-min-width:1800px;--tree-columns:minmax(340px,1fr) 145px 165px 170px 160px 190px 90px 180px 130px 70px}
+.tree{width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;--tree-min-width:1990px;--tree-columns:minmax(340px,1fr) 145px 190px 165px 170px 160px 190px 100px 180px 130px 80px}
 .columns-header{display:grid;grid-template-columns:var(--tree-columns);min-width:var(--tree-min-width);padding:6px 12px;color:var(--muted);font-size:12px;background:#202020;gap:0}
 .columns-header{position:sticky;top:0;z-index:4}
 main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column;height:100dvh}.tree{height:100%}header,.summary,.legend,.foot{flex-shrink:0}
@@ -109,7 +109,8 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
 .review-cell,.origin-cell,.ai-cell{font-size:12px;white-space:nowrap;padding:0 6px;text-align:right;overflow:hidden;text-overflow:ellipsis}.ai-cell{text-align:center}.state-protected{color:#adc3d9}.state-pending{color:var(--warn)}.state-autonomous{color:var(--ok)}.context-row{opacity:.7}.review-note{color:var(--muted);font-size:12px}.filter-panel{position:fixed;z-index:20;background:#242424;border:1px solid #666;padding:12px;border-radius:6px;max-width:min(360px,95vw);max-height:70vh;overflow:auto;box-shadow:0 5px 20px #0008}.filter-panel label{display:block;margin:7px 0}.filter-panel input,.filter-panel select{width:100%;padding:5px;color:var(--text);background:#181818;border:1px solid #555}.filter-panel input[type=checkbox]{width:auto}.filter-panel[hidden],.review-toolbar[hidden]{display:none}.review-json{white-space:pre-wrap;max-height:55vh;overflow:auto;color:var(--text);font-size:12px}.review-dialog{background:#222;color:var(--text);border:1px solid #777;max-width:90vw;width:850px}.review-dialog button{margin:8px}.ai-cell input{accent-color:#8ec5ff}
 #rows{min-width:var(--tree-min-width)}
 .row{position:relative;display:flex;align-items:center;min-height:28px;white-space:nowrap;min-width:var(--tree-min-width)}
-.row:hover{background:#262626}.bar{position:absolute;top:1px;bottom:1px;background:var(--bar);opacity:.82;pointer-events:none}
+.row:hover{background:#262626}
+.share-cell{display:flex;align-items:center;gap:8px;padding:0 8px;min-width:0;font-size:12px;font-variant-numeric:tabular-nums}.share-track{height:10px;background:#303030;border-radius:3px;flex:1;min-width:0;overflow:hidden}.share-fill{display:block;height:100%;background:#82aaca;border-radius:3px}.share-value{min-width:54px;text-align:right;white-space:nowrap;color:#c9d1da}.share-cell.unknown{color:var(--muted);justify-content:flex-end}
 .content{position:relative;z-index:2;display:grid;grid-template-columns:var(--tree-columns);align-items:center;width:100%;min-width:var(--tree-min-width);padding:3px 12px;gap:0}.treecell{display:flex;align-items:center;min-width:0;overflow:hidden}
 .toggle{width:18px;border:0;background:transparent;color:#ddd;cursor:pointer;padding:0;font-size:15px;line-height:1;flex-shrink:0}
 .toggle.empty{visibility:hidden}.icon{width:22px;text-align:center;margin-right:4px;flex-shrink:0}
@@ -216,9 +217,9 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
   <span class="review">! Revisar: requiere comprobación humana</span>
   <span class="problem">✗ Error: índice o medición incompleta</span>
   <span class="neutral">ℹ Observar: información orientativa</span>
-  <span>Autónomo incluye protegido; revisar indica incertidumbre o conflicto. Ningún estado autoriza eliminaciones.</span>
+  <span>Autónomo incluye protegido; revisar indica incertidumbre o conflicto. Ningún estado autoriza eliminaciones. Las barras representan tamaño lógico relativo al inventario; no sumar padres e hijos.</span>
 </div>
-<main><div class="tree"><div class="columns-header" id="columnHeaders"><button data-col="name" type="button">Nombre (archivos) ▾</button><button data-col="size" type="button">Tamaño lógico ▾</button><button data-col="allocated" type="button">Ocupado en archivos ▾</button><button data-col="modified" type="button">Última modificación ▾</button><button data-col="created" type="button">Creación ▾</button><button data-col="accessed" type="button">Último acceso registrado ▾</button><button data-col="type" type="button">Tipo ▾</button><button data-col="state" type="button">Decisión ▾</button><button data-col="origin" type="button">Origen ▾</button><button data-col="selected" type="button">IA ▾</button></div><div id="rows"><div class="empty-state">Preparando árbol…</div></div></div></main>
+<main><div class="tree"><div class="columns-header" id="columnHeaders"><button data-col="name" type="button">Nombre (archivos) ▾</button><button data-col="size" type="button">Tamaño lógico ▾</button><button data-col="share" type="button" title="Porcentaje del tamaño lógico total inventariado">Tamaño relativo (%) ▾</button><button data-col="allocated" type="button">Ocupado en archivos ▾</button><button data-col="modified" type="button">Última modificación ▾</button><button data-col="created" type="button">Creación ▾</button><button data-col="accessed" type="button">Último acceso registrado ▾</button><button data-col="type" type="button">Tipo ▾</button><button data-col="state" type="button">Decisión ▾</button><button data-col="origin" type="button">Origen ▾</button><button data-col="selected" type="button">IA ▾</button></div><div id="rows"><div class="empty-state">Preparando árbol…</div></div></div></main>
 <div id="columnMenu" class="filter-panel" hidden></div>
 <dialog id="columnSettings" class="review-dialog">
 <h2>Personalizar columnas</h2>
@@ -544,6 +545,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     switch(key) {
       case 'name': return String(node[2]);
       case 'size': return type === 4 ? null : node[3];
+      case 'share': return logicalShare(node[3], metadata.sizeBytes, type === 4);
       case 'allocated': return !allocation ? null : type === 0 ? (missingAllocated[id] ? null : allocatedTotals[id]) : type === 1 || type === 5 ? node[5] ?? null : null;
       case 'modified': return type === 5 ? null : type === 0 ? latestChange[id] || null : node[4] || null;
       case 'created': return node[6] || null;
@@ -627,10 +629,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       ' · ' + formatBytes(node[3], 'GB') + ' · ' + formatBytes(node[3], 'GiB') +
       '\nOcupado en archivos: ' + (allocation && allocatedValue !== null ?
         formatBytes(allocatedValue, 'bytes') : 'No disponible');
-    const bar = document.createElement('div');
-    bar.className = 'bar';
-    bar.style.left = Math.min(depth, 40) * 18 + 'px';
-    bar.style.width = Math.max(.3, Math.min(100, node[3] / Math.max(1, metadata.sizeBytes) * 100)) + '%';
+
 
     const content = document.createElement('div');
     content.className = 'content';
@@ -752,11 +751,23 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       box.addEventListener('change', () => { if (box.checked) addSelected(id); else selected.delete(id); updateSelection(); refreshRows(); });
       aiCell.append(box);
     } else aiCell.textContent = '—';
-    const cells = {name:treeCell,size,allocated:allocatedCell,modified:modifiedCell,created:createdCell,accessed:accessedCell,type:kind,state:decisionCell,origin:originCell,selected:aiCell};
+    const shareCell=document.createElement('span');shareCell.className='share-cell';
+    const share=columnValue(id,'share');
+    if(share===null){
+      shareCell.classList.add('unknown');shareCell.textContent='—';
+      shareCell.title='Porcentaje no disponible: error, tamaño inválido o inventario sin bytes';
+    }else{
+      const track=document.createElement('span');track.className='share-track';track.setAttribute('aria-hidden','true');
+      const fill=document.createElement('span');fill.className='share-fill';fill.style.width=share+'%';track.append(fill);
+      const value=document.createElement('span');value.className='share-value';value.textContent=formatLogicalShare(share);
+      shareCell.title=share.toLocaleString('es-ES',{maximumSignificantDigits:8})+' % del tamaño lógico total del inventario. No es espacio físico ni espacio recuperable. Los tamaños de padres e hijos se solapan.';
+      shareCell.append(track,value);
+    }
+    const cells = {name:treeCell,size,share:shareCell,allocated:allocatedCell,modified:modifiedCell,created:createdCell,accessed:accessedCell,type:kind,state:decisionCell,origin:originCell,selected:aiCell};
     for (const key of visibleColumnKeys(columnLayout)) {
       const cell=cells[key];cell.dataset.col=key;content.append(cell);
     }
-    row.append(bar, content);
+    row.append(content);
     if (hasChildren) {
       row.style.cursor = 'pointer';
       row.addEventListener('click', event => {
@@ -957,15 +968,16 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     const old=columnFilters.get(key)?.config;
     function choose(label,values,value) {const l=document.createElement('label');l.textContent=label;const select=document.createElement('select');for(const [v,t] of values){const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o);}select.value=value;l.append(select);menu.append(l);return select;}
     let predicate, config;
-    if(['size','allocated','modified','created','accessed'].includes(key)){
-      const dates=!['size','allocated'].includes(key);
-      const min=field(dates?'Desde':'Mínimo',dates?'date':'number',old?.min||'');
-      const max=field(dates?'Hasta':'Máximo',dates?'date':'number',old?.max||'');
-      if(!dates){min.min='0';max.min='0';min.step='any';max.step='any';}
-      const units=dates?null:choose('Unidad',[['1','Bytes'],['1000','KB'],['1000000','MB'],['1000000000','GB'],['1073741824','GiB']],old?.unit||'1000000');
+    if(['size','share','allocated','modified','created','accessed'].includes(key)){
+      const percent=key==='share';
+      const dates=!['size','share','allocated'].includes(key);
+      const min=field(dates?'Desde':percent?'Mínimo (%)':'Mínimo',dates?'date':'number',old?.min||'');
+      const max=field(dates?'Hasta':percent?'Máximo (%)':'Máximo',dates?'date':'number',old?.max||'');
+      if(!dates){min.min='0';max.min='0';min.step='any';max.step='any';if(percent){min.max='100';max.max='100';}}
+      const units=dates||percent?null:choose('Unidad',[['1','Bytes'],['1000','KB'],['1000000','MB'],['1000000000','GB'],['1073741824','GiB']],old?.unit||'1000000');
       const unknown=document.createElement('label'), box=document.createElement('input');
       box.type='checkbox';box.checked=Boolean(old?.unknown);unknown.append(box,' Solo valores desconocidos');menu.append(unknown);
-      config=()=>({min:min.value,max:max.value,unknown:box.checked,unit:units?.value||'1'});
+      config=()=>({min:min.value,max:max.value,unknown:box.checked,unit:units?.value||'1',invalid:!min.checkValidity()||!max.checkValidity()});
       predicate=c=>v=>{if(c.unknown)return v==null; if(v==null)return !c.min&&!c.max;
         const lo=c.min?(dates?new Date(c.min+'T00:00:00').getTime():Number(c.min)*Number(c.unit)):-Infinity;
         const hi=c.max?(dates?new Date(c.max+'T23:59:59.999').getTime():Number(c.max)*Number(c.unit)):Infinity;
@@ -982,7 +994,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       config=()=>({values:boxes.filter(x=>x[1].checked).map(x=>x[0]),extension:extension?.value.trim().toLowerCase()||''});
       predicate=c=>(v,id)=>c.values.includes(v)&&(!c.extension||(v==='file'&&String(nodes[id][2]).toLowerCase().endsWith(c.extension.startsWith('.')?c.extension:'.'+c.extension)));
     }
-    action('Aplicar filtro',()=>{const c=config();if(c.min&&c.max&&!c.unknown&&(key==='size'||key==='allocated'?Number(c.min)>Number(c.max):c.min>c.max)){alert('El mínimo no puede superar al máximo.');return;}const fn=predicate(c);fn.config=c;columnFilters.set(key,fn);limit=PAGE_SIZE;collapsed.clear();updateHeaders();refreshRows();close();});
+    action('Aplicar filtro',()=>{const c=config();if(c.invalid&&!c.unknown){alert('Introduce un intervalo válido.');return;}if(c.min&&c.max&&!c.unknown&&(['size','share','allocated'].includes(key)?Number(c.min)>Number(c.max):c.min>c.max)){alert('El mínimo no puede superar al máximo.');return;}const fn=predicate(c);fn.config=c;columnFilters.set(key,fn);limit=PAGE_SIZE;collapsed.clear();updateHeaders();refreshRows();close();});
     action('Cerrar',close);
     menu.hidden=false;
     const rect=button.getBoundingClientRect();
@@ -991,9 +1003,18 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
   }
   // COLUMN_LAYOUT_MODEL_BEGIN
   // Modelo puro, independiente de los datos y de la selección IA.
-  const COLUMN_KEYS=['name','size','allocated','modified','created','accessed','type','state','origin','selected'];
-  const REVIEW_ORDER=['name','state','origin','selected','size','allocated','modified','created','accessed','type'];
-  const DEFAULT_WIDTHS={name:340,size:145,allocated:165,modified:170,created:160,accessed:190,type:100,state:180,origin:130,selected:80};
+  const COLUMN_KEYS=['name','size','share','allocated','modified','created','accessed','type','state','origin','selected'];
+  const REVIEW_ORDER=['name','state','origin','selected','size','share','allocated','modified','created','accessed','type'];
+  const DEFAULT_WIDTHS={name:340,size:145,share:190,allocated:165,modified:170,created:160,accessed:190,type:100,state:180,origin:130,selected:80};
+  function logicalShare(bytes,total,isError=false) {
+    if(isError||!Number.isFinite(bytes)||bytes<0||!Number.isFinite(total)||total<=0||bytes>total)return null;
+    return bytes/total*100;
+  }
+  function formatLogicalShare(value) {
+    if(value===null)return '—';
+    if(value>0&&value<0.01)return '<0,01 %';
+    return value.toLocaleString('es-ES',{maximumFractionDigits:2})+' %';
+  }
   function clampWidth(key,width) {
     return Math.max(key==='name'?160:70,Math.min(1200,Math.round(Number.isFinite(width)?width:DEFAULT_WIDTHS[key])));
   }
@@ -1005,6 +1026,8 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     if(!raw||raw.version!==1)return base;
     const validList=value=>Array.isArray(value)?[...new Set(value.filter(k=>COLUMN_KEYS.includes(k)))]:[];
     const order=validList(raw.order);
+    // Migrar distribuciones anteriores sin cambiar el orden relativo de sus columnas.
+    if(!order.includes('share')&&order.includes('size'))order.splice(order.indexOf('size')+1,0,'share');
     for(const key of base.order)if(!order.includes(key))order.push(key);
     const hidden=validList(raw.hidden).filter(k=>k!=='name');
     const pinned=validList(raw.pinned).filter(k=>!hidden.includes(k));

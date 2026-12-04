@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     assert.ok(layoutSource, 'El modelo de columnas debe estar en el visor generado');
     // El modelo puro es el mismo JavaScript que utiliza el navegador.
     // No requiere DOM, red, dispositivos ni acceso a archivos personales.
-    const model = new Function(layoutSource + '\nreturn {defaultColumnLayout,normalizeColumnLayout,visibleColumnKeys,moveColumn,changeColumnVisibility,changeColumnPin,columnGeometryFor,clampWidth};')();
+    const model = new Function(layoutSource + '\nreturn {defaultColumnLayout,normalizeColumnLayout,visibleColumnKeys,moveColumn,changeColumnVisibility,changeColumnPin,columnGeometryFor,clampWidth,logicalShare,formatLogicalShare};')();
     const initial = model.defaultColumnLayout(true);
     assert.deepEqual(initial.order.slice(0, 4), ['name','state','origin','selected']);
     assert.equal(model.defaultColumnLayout(false).order[1], 'size');
@@ -100,7 +100,7 @@ async function main(): Promise<void> {
       version:1, order:['size','size','unknown'], hidden:['name','size'],
       pinned:['size','name'], widths:{name:1,size:99999,state:'invalid'},
     }, true);
-    assert.equal(new Set(corrupt.order).size,10);
+    assert.equal(new Set(corrupt.order).size,11);
     assert.equal(corrupt.widths.name,160);
     assert.equal(corrupt.widths.size,1200);
     assert.ok(!corrupt.hidden.includes('name'));
@@ -113,6 +113,25 @@ async function main(): Promise<void> {
     assert.deepEqual(narrow.offsets,{});
     assert.equal(model.columnGeometryFor({...initial,pinned:initial.order},500).suspended,true);
     assert.deepEqual(model.normalizeColumnLayout(JSON.parse(JSON.stringify(moved)),true),moved);
+    assert.ok(html.includes('data-col="share"'));
+    assert.ok(!html.includes("row.append(bar, content)"));
+    assert.equal(model.logicalShare(5,10),50);
+    assert.equal(model.logicalShare(0,10),0);
+    assert.equal(model.logicalShare(0,0),null);
+    assert.equal(model.logicalShare(5,10,true),null);
+    assert.equal(model.logicalShare(11,10),null);
+    assert.equal(model.formatLogicalShare(0.001),'<0,01 %');
+    const migrated = model.normalizeColumnLayout({
+      version:1, order:['name','state','size','origin'], hidden:['origin'],
+      pinned:['name'], widths:{name:300,size:150},
+    }, true);
+    assert.deepEqual(migrated.order.slice(0,5), ['name','state','size','share','origin']);
+    assert.equal(migrated.widths.name,300);
+    assert.ok(migrated.hidden.includes('origin'));
+    assert.equal(model.defaultColumnLayout(true).order.length,11);
+    assert.equal(model.moveColumn(initial,'share','state',false,true).order[1],'share');
+    assert.ok(model.changeColumnVisibility(initial,'share',true).hidden.includes('share'));
+
     assert.ok(html.includes('ansyswarden.tree.columns.v1.'));
     assert.ok(html.includes('ansyswarden.tree-columns.v1'));
     const browserScript = html.match(/<script>\s*([\s\S]*?)<\/script>/)?.[1];

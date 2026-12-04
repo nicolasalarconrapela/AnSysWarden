@@ -662,7 +662,7 @@ Then verify from the second device that `/api/health`, the AI job queue, result 
 
 ## Personalizar columnas · FASE 04.A.2
 
-El mismo visor Tree permite reorganizar sus diez columnas:
+El mismo visor Tree permite reorganizar sus once columnas:
 
 - Arrastra una cabecera para colocarla antes o después de otra.
 - Arrastra su borde derecho para ajustar la anchura.
@@ -684,3 +684,17 @@ El mismo visor Tree permite reorganizar sus diez columnas:
 En revisión IA, el orden inicial es Nombre, Decisión, Origen, IA, Tamaño
 y las demás columnas. En exploración normal se conserva el orden anterior.
 Restablecer columnas no borra selecciones, filtros ni decisiones.
+
+### Tamaño relativo (%)
+
+Las barras de tamaño ya no colorean el fondo de las filas. La nueva columna
+**Tamaño relativo (%)** muestra una barra y un porcentaje calculados respecto
+al tamaño lógico total inventariado. Se puede mover, ocultar, fijar,
+redimensionar, ordenar y filtrar por intervalo de porcentaje. No representa
+espacio físico ocupado ni recuperable. Los tamaños de padres e hijos se
+solapan: no se deben sumar sus porcentajes. En un inventario vacío o una
+entrada con error se muestra —. Los filtros de tabla no cambian el denominador.
+
+Las distribuciones anteriores mantienen su orden relativo, anchuras,
+visibilidad y anclaje; se inserta la nueva columna junto a Tamaño lógico
+(si estaba presente, y respetando el bloque de columnas fijadas).
