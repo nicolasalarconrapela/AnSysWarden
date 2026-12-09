@@ -138,6 +138,34 @@ async function main(): Promise<void> {
     assert.ok(browserScript);
     assert.doesNotThrow(() => new Function(browserScript));
 
+    // Proyección de revisión: contar decisiones, no cada padre e hijo.
+    const presentationSource=html.split('// REVIEW_PRESENTATION_MODEL_BEGIN')[1]?.split('// REVIEW_PRESENTATION_MODEL_END')[0];
+    assert.ok(presentationSource);
+    const presentationModel=new Function(presentationSource+'\nreturn buildReviewPresentation;')();
+    const row=(p:number,t:number,n:string,sz:number,own:number)=>[p,t,n,sz,0,null,null,null,own];
+    const sample=[
+      row(-1,0,'root',100,0),row(0,0,'build',40,0),row(1,0,'classes',40,0),row(2,1,'App.class',40,0),
+      row(0,0,'mixed',50,0),row(4,0,'node_modules',30,1),row(5,1,'a.js',30,1),
+      row(4,1,'KEEP',10,2),row(4,1,'unknown',10,0),row(0,0,'empty',0,0),
+      row(0,0,'cache',10,1),row(10,1,'KEEP',10,2),row(0,4,'error',0,0),
+    ];
+    const effective=[0,0,0,0,0,1,1,2,0,0,0,2,0], protectedCounts=[2,0,0,0,1,0,0,1,0,0,1,1,0];
+    const result=presentationModel(sample,effective,protectedCounts,new Set([1,2]),true);
+    assert.deepEqual([...result.state.slice(0,sample.length)],[3,0,4,4,3,1,1,2,0,5,0,2,0]);
+    assert.deepEqual(result.counts,{review:4,auto:5,context:2,covered:2,empty:1,protected:2});
+    assert.equal(result.units[0],4);
+    assert.equal(result.owner[3],1);
+    const incomplete=presentationModel(sample,effective,protectedCounts,new Set(),false);
+    assert.equal(incomplete.state[9],0);
+    assert.equal(incomplete.counts.covered,0);
+    assert.deepEqual(model.visibleColumnKeys(model.defaultColumnLayout(true)),['name','state','selected','size','share']);
+    assert.equal(model.visibleColumnKeys(model.defaultColumnLayout(false)).length,11);
+    assert.equal(model.visibleColumnKeys(model.normalizeColumnLayout({...model.defaultColumnLayout(true),hidden:[]},true)).length,11);
+    assert.ok(html.includes('id="advancedOptions"'));
+    assert.ok(html.includes('id="selectionActions" hidden'));
+    assert.ok(html.includes('id="aiAvailable"'));
+
+
     const auto = decideReview(join(root, 'node_modules'), 0);
     assert.equal(auto[0], 1);
     assert.equal(decideReview(join(root,'node_modules','lib'), 0, auto)[1], 2);

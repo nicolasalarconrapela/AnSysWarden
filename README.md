@@ -698,3 +698,31 @@ entrada con error se muestra —. Los filtros de tabla no cambian el denominador
 Las distribuciones anteriores mantienen su orden relativo, anchuras,
 visibilidad y anclaje; se inserta la nueva columna junto a Tamaño lógico
 (si estaba presente, y respetando el bloque de columnas fijadas).
+
+## FASE 04.A.3 · Revisión compacta
+
+El visor de revisión abre con cinco columnas esenciales: Nombre, Decisión,
+IA, Tamaño lógico y Tamaño relativo. Las demás siguen disponibles en
+**Columnas**. Las distribuciones personalizadas anteriores se respetan;
+**Restablecer vista inicial** recupera el diseño compacto. La exploración
+normal conserva sus columnas iniciales.
+
+**Opciones** reúne las acciones secundarias, estadísticas exactas,
+familias con aviso de actividad, unidades, fechas y recuperación de
+selecciones. Las acciones de exportación aparecen cuando hay selección.
+El contador de fichas IA principales cuenta solo fichas elegibles sin
+solapamiento jerárquico; las alternativas pueden verse expandiendo la rama.
+
+La presentación distingue **Revisar**, **Autónomo**, **Protegido**,
+**Contiene pendientes** (contexto), **Incluido** (cubierto por una ficha
+superior, no aprobado) y **Vacía** (directorio sin entradas según captura
+sin errores). Se cuentan unidades de revisión, no contextos ni hijos
+incluidos. El botón Autónomo comprende también protegidos y vacíos.
+Los detalles explican los recuentos; no equivalen a permisos de borrado,
+ni a una estimación exacta de decisiones humanas futuras.
+
+Las ramas cubiertas por una ficha elegible se pliegan inicialmente en
+Revisar. Se pueden expandir y los filtros permiten explorar su interior.
+Las excepciones protegidas, errores y conflictos no se ocultan por
+herencia de una ficha. No cambia la elegibilidad ni el contrato de
+exportación, ni se contacta con IA.

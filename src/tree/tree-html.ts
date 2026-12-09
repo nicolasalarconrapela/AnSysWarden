@@ -149,15 +149,56 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
 .column-settings-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 #columnSettings{max-height:90vh;overflow:auto}
 #columnSettingsStatus{min-height:1.4em}
+
+header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.heading-row .title{flex:1}
+.toolbar{margin-top:8px}.toolbar input{min-width:160px}.review-toolbar{margin-top:6px}.summary{padding:6px 16px;gap:12px;font-size:12px}
+#advancedOptions{max-height:90vh;overflow:auto}#advancedOptions .summary{padding:8px 0;background:transparent}.advanced-grid{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.advanced-grid button,.advanced-grid select,.heading-row button{background:#242424;color:var(--text);border:1px solid #444;border-radius:4px;padding:6px 9px;font:inherit;cursor:pointer}
+.state-context,.state-covered,.state-empty{color:var(--muted)}.state-context{font-weight:500}.state-pending{font-weight:650}
+#aiToolbar[hidden],#selectionActions[hidden],#selectVisible[hidden],#aiAvailable[hidden],#reviewDetails[hidden]{display:none!important}
+#selectionActions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#columnLayoutStatus:empty{display:none}.review-summary{font-size:12px;color:var(--muted)}.review-dialog .legend{padding:10px 0;background:transparent}
 </style>
 <style id="columnGeometry"></style>
 </head>
 <body>
 <header>
-  <div class="title">AnSysWarden · Tree</div>
-  <div class="meta"><span id="root"></span><span id="computer"></span><span>Scanner: native</span></div>
+  <div class="heading-row"><div class="title">AnSysWarden · Tree</div><button id="configureColumns" type="button">Columnas ⚙</button><button id="openAdvanced" type="button">Opciones ▾</button></div>
   <div class="toolbar">
     <input id="search" type="search" placeholder="Buscar archivo, carpeta o ruta…" autocomplete="off">
+    <button id="clearColumnFilters" type="button">Limpiar filtros</button>
+  </div>
+  <div class="review-toolbar">
+    <button id="reviewPending" type="button" aria-pressed="false">⚠ Revisar <strong id="pendingCount">—</strong></button>
+    <button id="reviewAuto" type="button" aria-pressed="false">✓ Autónomo <strong id="autoCount">—</strong></button>
+    <button id="reviewAll" type="button" aria-pressed="true">Todo</button>
+    <span id="aiAvailable" class="review-summary" hidden></span>
+    <span id="columnLayoutStatus" class="review-note" role="status"></span>
+  </div>
+  <div class="review-toolbar" id="aiToolbar" hidden>
+    <button id="selectVisible" type="button" hidden>Seleccionar elegibles de esta página</button>
+    <div id="selectionActions" hidden>
+      <span id="selectionSummary" role="status"></span>
+      <button id="clearSelected" type="button">Desmarcar</button>
+      <button id="showReviewJson" type="button" disabled>Revisar JSON</button>
+      <button id="downloadReview" type="button" disabled>Exportar selección local</button>
+    </div>
+    <span id="selectionNotice" class="review-note" aria-live="polite"></span>
+  </div>
+</header>
+<div class="summary">
+  <span>Entradas: <strong id="entries"></strong></span>
+  <span>Archivos: <strong id="files"></strong></span>
+  <span>Carpetas: <strong id="directories"></strong></span>
+  <span>Tamaño lógico: <strong id="totalSize"></strong></span>
+  <span>Errores: <strong id="errors"></strong></span>
+</div>
+<main><div class="tree"><div class="columns-header" id="columnHeaders"><button data-col="name" type="button">Nombre (archivos) ▾</button><button data-col="size" type="button">Tamaño lógico ▾</button><button data-col="share" type="button" title="Porcentaje del tamaño lógico total inventariado">Tamaño relativo (%) ▾</button><button data-col="allocated" type="button">Ocupado en archivos ▾</button><button data-col="modified" type="button">Última modificación ▾</button><button data-col="created" type="button">Creación ▾</button><button data-col="accessed" type="button">Último acceso registrado ▾</button><button data-col="type" type="button">Tipo ▾</button><button data-col="state" type="button">Decisión ▾</button><button data-col="origin" type="button">Origen ▾</button><button data-col="selected" type="button">IA ▾</button></div><div id="rows"><div class="empty-state">Preparando árbol…</div></div></div></main>
+<div id="columnMenu" class="filter-panel" hidden></div>
+<dialog id="advancedOptions" class="review-dialog">
+<h2>Opciones y detalles</h2>
+<div class="meta"><span id="root"></span><span id="computer"></span><span>Scanner: native</span></div>
+<div class="advanced-grid">
     <select id="typeFilter">
       <option value="all">Todo</option><option value="directory">Carpetas</option>
       <option value="file">Archivos</option><option value="symlink">Enlaces</option><option value="error">Errores</option>
@@ -178,56 +219,36 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       <option value="GB">GB</option>
       <option value="bytes">Bytes</option>
     </select>
-  </div>
-  <div class="review-toolbar">
-    <button id="reviewPending" type="button" aria-pressed="false">⚠ Revisar <strong id="pendingCount">—</strong></button>
-    <button id="reviewAuto" type="button" aria-pressed="false">✓ Autónomo <strong id="autoCount">—</strong></button>
-    <button id="reviewAll" type="button" aria-pressed="true">Todo</button>
-    <button id="clearColumnFilters" type="button">Limpiar filtros de columnas</button>
-    <button id="configureColumns" type="button">Columnas ⚙</button>
-    <span id="columnLayoutStatus" class="review-note" role="status"></span>
-    <span class="review-note" id="reviewSummary"></span>
-  </div>
-  <div class="review-toolbar" id="aiToolbar" hidden>
-    <button id="selectVisible" type="button">Seleccionar elegibles de esta página</button>
-    <button id="clearSelected" type="button">Desmarcar todo</button>
-    <button id="showReviewJson" type="button" disabled>Revisar JSON seleccionado</button>
-    <button id="downloadReview" type="button" disabled>Exportar selección local</button>
-    <button id="restoreReview" type="button">Recuperar selección de esta vista</button><input id="restoreFile" type="file" accept=".json,application/json" hidden>
-    <span id="selectionSummary" role="status"></span><span id="selectionNotice" class="review-note" aria-live="polite"></span>
-  </div>
-</header>
-<div class="summary">
-  <span>Entradas: <strong id="entries"></strong></span>
-  <span>Archivos: <strong id="files"></strong></span>
-  <span>Carpetas: <strong id="directories"></strong></span>
-  <span>Tamaño lógico: <strong id="totalSize"></strong></span>
-  <span>GB (decimal): <strong id="decimalTotal"></strong></span>
+
+</div>
+<div class="summary">  <span>GB (decimal): <strong id="decimalTotal"></strong></span>
   <span>GiB (binario): <strong id="binaryTotal"></strong></span>
   <span>Bytes exactos: <strong id="exactTotal"></strong></span>
   <span>Ocupado en archivos medidos: <strong id="allocatedTotal">No disponible (no medido)</strong></span>
   <span>Medición física: <strong id="allocationStatus">No disponible</strong></span>
   <span>Familias detectadas: <strong id="artifactCount">Sin analizar</strong></span>
-  <span>Para revisar: <strong id="artifactReview" class="state-review">—</strong></span>
-  <span>Errores: <strong id="errors"></strong></span>
+  <span>Familias con aviso de actividad: <strong id="artifactReview" class="state-review">—</strong></span>
 </div>
-<div class="legend" role="note" aria-label="Leyenda de estados de análisis">
-  <strong>Leyenda</strong>
-  <span class="ok">✓ Correcto: comprobación completada</span>
-  <span class="review">! Revisar: requiere comprobación humana</span>
-  <span class="problem">✗ Error: índice o medición incompleta</span>
-  <span class="neutral">ℹ Observar: información orientativa</span>
-  <span>Autónomo incluye protegido; revisar indica incertidumbre o conflicto. Ningún estado autoriza eliminaciones. Las barras representan tamaño lógico relativo al inventario; no sumar padres e hijos.</span>
+<div id="reviewDetails" hidden><button id="restoreReview" type="button">Recuperar selección de esta vista</button><input id="restoreFile" type="file" accept=".json,application/json" hidden></div>
+<p class="review-note" id="reviewSummary"></p>
+<div class="legend" role="note">
+<span class="review">⚠ Revisar: unidad de atención</span>
+<span class="ok">✓ Autónomo: regla local o herencia</span>
+<span>◆ Protegido: conservar</span>
+<span>Contiene pendientes: contexto, no otra decisión</span>
+<span>Incluido: cubierto por una ficha superior, no aprobado</span>
+<span>Vacía: directorio sin entradas en la captura</span>
 </div>
-<main><div class="tree"><div class="columns-header" id="columnHeaders"><button data-col="name" type="button">Nombre (archivos) ▾</button><button data-col="size" type="button">Tamaño lógico ▾</button><button data-col="share" type="button" title="Porcentaje del tamaño lógico total inventariado">Tamaño relativo (%) ▾</button><button data-col="allocated" type="button">Ocupado en archivos ▾</button><button data-col="modified" type="button">Última modificación ▾</button><button data-col="created" type="button">Creación ▾</button><button data-col="accessed" type="button">Último acceso registrado ▾</button><button data-col="type" type="button">Tipo ▾</button><button data-col="state" type="button">Decisión ▾</button><button data-col="origin" type="button">Origen ▾</button><button data-col="selected" type="button">IA ▾</button></div><div id="rows"><div class="empty-state">Preparando árbol…</div></div></div></main>
-<div id="columnMenu" class="filter-panel" hidden></div>
+<p class="review-note">Ningún estado autoriza borrados. Las barras expresan tamaño lógico relativo al inventario; no sumar padres e hijos. La información corresponde a una captura, no al disco actual.</p>
+<button id="closeAdvanced" type="button">Cerrar</button>
+</dialog>
 <dialog id="columnSettings" class="review-dialog">
 <h2>Personalizar columnas</h2>
 <p class="review-note">Arrastra las cabeceras para moverlas. Las flechas de este menú permiten hacerlo también con teclado. Las columnas fijadas quedan a la izquierda. Para mover una columna fuera de ese bloque, desfíjala primero. Nombre siempre permanece visible.</p>
 <div id="columnSettingsList" class="column-settings-list"></div>
 <p id="columnSettingsStatus" role="status" class="review-note"></p>
 <div class="column-settings-actions">
-<button id="resetColumns" type="button">Restablecer distribución</button>
+<button id="resetColumns" type="button">Restablecer vista inicial</button>
 <button id="exportColumns" type="button">Guardar distribución JSON</button>
 <button id="importColumns" type="button">Cargar distribución JSON</button>
 <input id="importColumnsFile" type="file" accept=".json,application/json" hidden>
@@ -409,6 +430,43 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     const parent = nodes[i][0];
     if (parent >= 0) fileCounts[parent] += fileCounts[i];
   }
+  // REVIEW_PRESENTATION_MODEL_BEGIN
+  // Solo presentación. La clasificación, elegibilidad y seguridad no cambian.
+  // 0 revisión, 1 autónomo, 2 protegido, 3 contexto, 4 incluido, 5 vacío.
+  function buildReviewPresentation(entries,effectiveState,protectedCounts,eligibleIds,allowEmpty) {
+    const n=entries.length;
+    const state=new Uint8Array(n*2);
+    const owner=new Int32Array(n*2);owner.fill(-1);
+    const units=new Uint32Array(n*2);
+    const childCount=new Uint32Array(n);
+    for(let i=0;i<n;i++){const p=entries[i][0];if(p>=0)childCount[p]++;}
+    for(let i=0;i<n;i++){
+      const row=entries[i],p=row[0],type=row[1],own=row[8]??0,eff=effectiveState[i];
+      if(type===0&&allowEmpty&&childCount[i]===0&&row[3]===0&&eff===0&&own===0){state[i]=5;continue;}
+      if(eff!==0){state[i]=eff;continue;}
+      // Las excepciones y entradas especiales no quedan cubiertas por un padre.
+      const inherited=p>=0?owner[p]:-1;
+      if(inherited>=0&&own===0&&(type===0||type===1)&&!protectedCounts[i]){owner[i]=inherited;state[i]=4;}
+      else if(type===0&&own===0&&eligibleIds.has(i)&&!protectedCounts[i]){owner[i]=i;state[i]=0;}
+    }
+    for(let i=n-1;i>=0;i--){
+      const row=entries[i],p=row[0],type=row[1],own=row[8]??0;
+      // Una rama con conflicto propio no se disfraza de simple contexto.
+      if(state[i]===0&&type===0&&owner[i]!==i&&own===0&&units[i]>0)state[i]=3;
+      if(state[i]===0)units[i]++;
+      if(p>=0)units[p]+=units[i];
+    }
+    const counts={review:0,auto:0,context:0,covered:0,empty:0,protected:0};
+    for(let i=0;i<n;i++){
+      if(state[i]===0)counts.review++;
+      else if(state[i]===3)counts.context++;
+      else if(state[i]===4)counts.covered++;
+      else if(state[i]===5){counts.empty++;counts.auto++;}
+      else {counts.auto++;if(state[i]===2)counts.protected++;}
+    }
+    return {state,owner,units,counts};
+  }
+  // REVIEW_PRESENTATION_MODEL_END
   // Decisión propia y estado efectivo separados; conteos reales sin grupos virtuales.
   const effective = new Uint8Array(originalNodeCount * 2), pending = new Uint32Array(originalNodeCount * 2), protectedCount = new Uint32Array(originalNodeCount * 2);
   for (let i = originalNodeCount - 1; i >= 0; i--) {
@@ -425,11 +483,22 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       protectedCount[p] = (protectedCount[p] || 0) + protectedCount[i];
     }
   }
-  let pendingTotal = 0;
-  for (let i = 0; i < originalNodeCount; i++) if (effective[i] === 0) pendingTotal++;
-  document.getElementById('pendingCount').textContent = pendingTotal.toLocaleString('es-ES');
-  document.getElementById('autoCount').textContent = (originalNodeCount - pendingTotal).toLocaleString('es-ES');
-  document.getElementById('reviewSummary').textContent = 'Filas del índice, incluidos errores (sin grupos virtuales). Autónomo no significa borrar.';
+  const eligibleIds=new Set([...candidateByNode.keys()].filter(isEligible));
+  const presentation=buildReviewPresentation(nodes,effective,protectedCount,eligibleIds,Number(metadata.errors)===0);
+  const reviewState=presentation.state, reviewOwner=presentation.owner, reviewUnits=presentation.units;
+  const counts=presentation.counts;
+  document.getElementById('pendingCount').textContent=counts.review.toLocaleString('es-ES');
+  document.getElementById('autoCount').textContent=counts.auto.toLocaleString('es-ES');
+  document.getElementById('reviewPending').title='Unidades de revisión, sin contar contextos ni descendientes incluidos dos veces';
+  document.getElementById('reviewAuto').title='Resueltos por reglas, protegidos y directorios vacíos: según la captura';
+  document.getElementById('reviewSummary').setAttribute('aria-live','polite');
+  document.getElementById('reviewSummary').textContent=counts.review+' unidades de revisión · '+counts.context+' carpetas de contexto · '+counts.covered+' entradas incluidas · '+counts.auto+' resueltas o sin contenido ('+counts.protected+' protegidas, '+counts.empty+' vacías). Los contextos y grupos virtuales no son decisiones adicionales.';
+  if(review){
+    document.getElementById('aiAvailable').hidden=false;
+    const topEligible=[...eligibleIds].filter(id=>reviewOwner[id]===id).length;
+    document.getElementById('aiAvailable').textContent=topEligible+' fichas IA principales disponibles';
+    document.getElementById('aiAvailable').title=eligibleIds.size+' fichas elegibles incluyendo alternativas descendientes; no se pueden seleccionar juntas si se solapan.';
+  }
   const displayParents = new Map();
   for (const [parentId, siblingIds] of [...children.entries()]) {
     if (parentId < 0 || nodes[parentId]?.[1] !== 0) continue;
@@ -455,10 +524,14 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     protectedCount[groupId] = directFiles.reduce((n,id) => n + protectedCount[id], 0);
     effective[groupId] = pending[groupId] ? 0 : protectedCount[groupId] ? 2 : 1;
     nodes[groupId][8] = effective[groupId]; nodes[groupId][9] = 4; nodes[groupId][10] = 'Agrupación visual, no es una carpeta real';
+    reviewUnits[groupId]=directFiles.reduce((n,id)=>n+reviewUnits[id],0);
+    const firstOwner=reviewOwner[directFiles[0]];
+    const allCovered=firstOwner>=0&&directFiles.every(id=>reviewState[id]===4&&reviewOwner[id]===firstOwner);
+    reviewState[groupId]=allCovered?4:reviewUnits[groupId]>0?3:effective[groupId]===0?3:effective[groupId];
+    if(allCovered)reviewOwner[groupId]=firstOwner;
     // Los grupos pequeños se muestran abiertos como en TreeSize. Los grandes,
     // plegados: no creamos miles de filas al abrir el HTML.
-    if (directFiles.length <= 20) expanded.add(groupId);
-    if (review && directFiles.length > 20) collapsed.add(groupId);
+    if (!review && directFiles.length <= 20) expanded.add(groupId);
   }
 
   function parentOf(id) {
@@ -535,7 +608,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
   }
 
   const originLabels = ['Pendiente','Regla local','Heredado','Excepción','Agrupación','Conflicto'];
-  function stateLabel(id) { return effective[id] === 0 ? 'Revisar' : effective[id] === 2 ? 'Protegido' : 'Autónomo'; }
+  function stateLabel(id) { return ['Revisar','Autónomo','Protegido','Contiene pendientes','Incluido','Vacía'][reviewState[id]] || 'Revisar'; }
   function originLabel(id) { return nodes[id][8] !== effective[id] ? 'Conflicto' : originLabels[nodes[id][9] ?? 0]; }
   function isEligible(id) {
     return Boolean(review?.complete && candidateByNode.get(id)?.eligible && effective[id] === 0 && nodes[id][1] === 0);
@@ -585,7 +658,11 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     const pathQuery = query.includes('/') || query.includes(String.fromCharCode(92));
     for (let i = 0; i < nodes.length; i++) {
       if (kind !== 'all' && names[nodes[i][1]] !== kind) continue;
-      if (reviewMode === 'review' && effective[i] !== 0 || reviewMode === 'auto' && effective[i] === 0) continue;
+      const viewState=reviewState[i];
+      const p=nodes[i][0];
+      const protectedException=viewState===2&&nodes[i][9]!==2&&p>=0&&effective[p]===0;
+      if (reviewMode==='review'&&![0,3,4].includes(viewState)&&!protectedException) continue;
+      if (reviewMode==='auto'&&![1,2,5].includes(viewState)) continue;
       if (predicates.some(([key,predicate]) => !predicate(columnValue(i,key),i))) continue;
       if (activityKind !== 'all') {
         const candidate = activityByPath.get(i);
@@ -612,11 +689,27 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       : '—';
   }
 
+  function branchOpen(id) {
+    if(collapsed.has(id))return false;
+    if(expanded.has(id))return true;
+    if(!filtering)return false;
+    const explicitFilter=Boolean(search.value.trim())||filter.value!=='all'||activityFilter.value!=='all'||columnFilters.size>0;
+    if(reviewMode==='review'&&!explicitFilter){
+      if(reviewOwner[id]===id)return false;
+      if(nodes[id][1]===5){
+        // No ocultar archivos pendientes independientes ni excepciones
+        // detrás de un grupo puramente visual.
+        return reviewUnits[id]>0||(children.get(id)||[]).some(child=>reviewState[child]===2&&nodes[child][9]!==2&&effective[nodes[child][0]]===0);
+      }
+      if(reviewState[id]===2)return false;
+    }
+    return true;
+  }
   function makeRow(id, depth) {
     const node = nodes[id];
     const type = node[1];
     const hasChildren = (type === 0 || type === 5) && (children.get(id) || []).length > 0;
-    const open = hasChildren && !collapsed.has(id) && (expanded.has(id) || filtering);
+    const open = hasChildren && branchOpen(id);
 
     const row = document.createElement('div');
     row.className = 'row' + (type === 4 ? ' error' : '') + (matched && !matched[id] ? ' context-row' : '');
@@ -737,12 +830,14 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       }
     }
     const decisionCell = document.createElement('span');
-    decisionCell.className = 'review-cell ' + (effective[id] === 0 ? 'state-pending' : effective[id] === 2 ? 'state-protected' : 'state-autonomous');
-    decisionCell.textContent = (effective[id] === 0 ? '⚠ ' : effective[id] === 2 ? '◆ ' : '✓ ') + stateLabel(id) + (type === 0 && pending[id] ? ' (' + pending[id].toLocaleString('es-ES') + ')' : '');
-    decisionCell.title = nodes[id][10] + (nodes[id][8] !== effective[id] ? ' · Rama con pendientes o excepciones protegidas' : '') + ' · Nunca autoriza borrado';
+    const viewState=reviewState[id];
+    decisionCell.className='review-cell '+['state-pending','state-autonomous','state-protected','state-context','state-covered','state-empty'][viewState];
+    decisionCell.textContent=(['⚠ ','✓ ','◆ ','','',''][viewState])+stateLabel(id)+(viewState===3&&reviewUnits[id]?' ('+reviewUnits[id].toLocaleString('es-ES')+')':'');
+    const included=reviewOwner[id]>=0&&reviewOwner[id]!==id?' · Incluido en la ficha de '+pathOf(reviewOwner[id])+'; no aprobado':'';
+    decisionCell.title=nodes[id][10]+included+(nodes[id][8]!==effective[id]?' · Rama con pendientes o excepciones protegidas':'')+' · Nunca autoriza borrado';
     const originCell = document.createElement('span'); originCell.className = 'origin-cell'; originCell.textContent = originLabel(id);
     const aiCell = document.createElement('span'); aiCell.className = 'ai-cell';
-    if (review && type === 0) {
+    if (review && type === 0 && isEligible(id)) {
       const box = document.createElement('input'); box.type = 'checkbox'; box.checked = selected.has(id);
       box.disabled = !isEligible(id) || Boolean(matched && !matched[id]);
       box.setAttribute('aria-label','Seleccionar ficha de ' + node[2]);
@@ -750,7 +845,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       box.addEventListener('click', e => e.stopPropagation());
       box.addEventListener('change', () => { if (box.checked) addSelected(id); else selected.delete(id); updateSelection(); refreshRows(); });
       aiCell.append(box);
-    } else aiCell.textContent = '—';
+    } else {aiCell.textContent='—';aiCell.title=candidateByNode.get(id)?.reason||'No hay ficha elegible para esta entrada';}
     const shareCell=document.createElement('span');shareCell.className='share-cell';
     const share=columnValue(id,'share');
     if(share===null){
@@ -797,7 +892,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       fragment.appendChild(makeRow(id, depth));
       renderedIds.push(id);
       count++;
-      if ((nodes[id][1] === 0 || nodes[id][1] === 5) && !collapsed.has(id) && (expanded.has(id) || filtering)) {
+      if ((nodes[id][1] === 0 || nodes[id][1] === 5) && branchOpen(id)) {
         const childIds = childrenSorted(id);
         for (let i = childIds.length - 1; i >= 0; i--) {
           if (!mask || mask[childIds[i]]) stack.push([childIds[i], depth + 1]);
@@ -888,6 +983,10 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     const count = selected.size;
     const visible = new Set(renderedIds);
     const hidden = [...selected].filter(id => !visible.has(id)).length;
+    const available=renderedIds.some(id=>isEligible(id)&&(!matched||matched[id])&&!selected.has(id));
+    document.getElementById('selectVisible').hidden=!available;
+    document.getElementById('selectionActions').hidden=count===0;
+    document.getElementById('aiToolbar').hidden=!review||(!available&&count===0&&!document.getElementById('selectionNotice').textContent);
     document.getElementById('selectionSummary').textContent = count + ' fichas seleccionadas' + (hidden ? ' ('+hidden+' fuera de la página visible)' : '') + ' · no se ha enviado nada';
     document.getElementById('showReviewJson').disabled = count === 0;
     document.getElementById('downloadReview').disabled = count === 0;
@@ -898,8 +997,8 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       candidates:[...selected].filter(isEligible).map(id => { const f=candidateByNode.get(id); return {id:f.id, profile:f.profile}; })};
   }
   if (review) {
-    document.getElementById('aiToolbar').hidden = false;
-    document.getElementById('reviewSummary').textContent += ' Fichas preparadas: '+review.shown+'; fuera del límite: '+review.omitted+'. El HTML es privado.';
+    document.getElementById('reviewDetails').hidden=false;
+    document.getElementById('reviewSummary').textContent+=' '+eligibleIds.size+' fichas elegibles, '+review.shown+' preparadas; '+review.omitted+' carpetas fuera del límite. HTML privado. No se ha enviado nada.';
     document.getElementById('selectVisible').onclick = () => { for(const id of renderedIds) if(!matched||matched[id]) addSelected(id); refreshRows(); };
     document.getElementById('clearSelected').onclick = () => { selected.clear(); document.getElementById('selectionNotice').textContent=''; refreshRows(); };
     document.getElementById('showReviewJson').onclick = () => {
@@ -909,6 +1008,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     };
     const restoreFile=document.getElementById('restoreFile');
     document.getElementById('restoreReview').onclick=()=>restoreFile.click();
+    restoreFile.addEventListener('change',()=>document.getElementById('advancedOptions').close());
     restoreFile.addEventListener('change',async()=>{
       const file=restoreFile.files?.[0];restoreFile.value='';
       if(!file)return;
@@ -940,6 +1040,8 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     };
   }
   document.getElementById('closeReviewDialog').onclick=()=>document.getElementById('reviewDialog').close();
+  document.getElementById('openAdvanced').onclick=()=>document.getElementById('advancedOptions').showModal();
+  document.getElementById('closeAdvanced').onclick=()=>document.getElementById('advancedOptions').close();
   const menu=document.getElementById('columnMenu');
   const filterButtons=[...document.querySelectorAll('#columnHeaders button')];
   function updateHeaders() {
@@ -987,7 +1089,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
       const input=field('Texto','text',old?.query||'');
       config=()=>({query:input.value,operator:operator.value});predicate=c=>v=>{const x=String(v).toLowerCase(),q=c.query.toLowerCase();return c.operator==='equals'?x===q:c.operator==='not'?!x.includes(q):x.includes(q);};
     }else{
-      const values=key==='type'?names:key==='state'?['Revisar','Autónomo','Protegido']:key==='origin'?originLabels:['Seleccionada','Disponible','Bloqueada'];
+      const values=key==='type'?names:key==='state'?['Revisar','Autónomo','Protegido','Contiene pendientes','Incluido','Vacía']:key==='origin'?originLabels:['Seleccionada','Disponible','Bloqueada'];
       const boxes=values.map(value=>{const label=document.createElement('label'),box=document.createElement('input');
         box.type='checkbox';box.checked=old?.values?old.values.includes(value):true;label.append(box,' '+value);menu.append(label);return [value,box];});
       const extension=key==='type'?field('Extensión de archivo (opcional, p. ej. .java)','text',old?.extension||''):null;
@@ -1019,7 +1121,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     return Math.max(key==='name'?160:70,Math.min(1200,Math.round(Number.isFinite(width)?width:DEFAULT_WIDTHS[key])));
   }
   function defaultColumnLayout(isReview) {
-    return {version:1,order:[...(isReview?REVIEW_ORDER:COLUMN_KEYS)],hidden:[],pinned:['name'],widths:{...DEFAULT_WIDTHS}};
+    return {version:1,order:[...(isReview?REVIEW_ORDER:COLUMN_KEYS)],hidden:isReview?['origin','allocated','modified','created','accessed','type']:[],pinned:['name'],widths:{...DEFAULT_WIDTHS}};
   }
   function normalizeColumnLayout(raw,isReview) {
     const base=defaultColumnLayout(isReview);
@@ -1090,7 +1192,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
     if(hiddenFilters.length)notes.push('Filtros activos en columnas ocultas: '+hiddenFilters.map(k=>filterButtons.find(b=>b.dataset.col===k).dataset.label).join(', '));
     if(columnLayout.hidden.includes(sortColumn))notes.push('Orden por columna oculta: '+filterButtons.find(b=>b.dataset.col===sortColumn).dataset.label);
     if(geometry?.suspended)notes.push('Anclaje suspendido: ventana estrecha');
-    if(!storageAvailable)notes.push('Sin almacenamiento local; guarda distribución JSON');
+    // La información de almacenamiento local se explica dentro de Columnas.
     layoutStatus.textContent=notes.join(' · ');
   }
   function applyGeometry() {
@@ -1243,7 +1345,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
   // Aplicar la distribución inicial sin tocar filtros, decisiones o selección.
   for(const key of columnLayout.order){const b=filterButtons.find(x=>x.dataset.col===key);b.hidden=columnLayout.hidden.includes(key);headerHost.append(b);}
   applyGeometry();
-  document.getElementById('clearColumnFilters').onclick=()=>{columnFilters.clear();sortColumn='size';sortDirection=-1;updateHeaders();refreshRows();menu.hidden=true;};
+  document.getElementById('clearColumnFilters').onclick=()=>{columnFilters.clear();search.value='';filter.value='all';activityFilter.value='all';sortColumn='size';sortDirection=-1;collapsed.clear();updateHeaders();refreshRows();menu.hidden=true;};
   document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.hidden=true;});
   document.addEventListener('click',e=>{if(!menu.contains(e.target)&&!e.target.closest('#columnHeaders'))menu.hidden=true;});
   updateHeaders();
