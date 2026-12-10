@@ -131,7 +131,7 @@ main{min-height:0;flex:1;overflow:hidden}body{display:flex;flex-direction:column
 #status{color:var(--muted)}.empty-state{padding:30px;text-align:center;color:var(--muted)}
 
 .columns-header button[data-col="name"]{text-align:left}
-.columns-header button:first-child:not([data-col="name"]){text-align:right}
+.columns-header button:first-child:not([data-col="name"]):not([data-col="state"]){text-align:right}
 .columns-header button[draggable="true"]{cursor:grab;user-select:none;touch-action:pan-x}
 .columns-header button[hidden]{display:none!important}
 .columns-header button.drop-before{box-shadow:inset 3px 0 #8ec5ff}
@@ -155,6 +155,9 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
 .toolbar{margin-top:8px}.toolbar input{min-width:160px}.review-toolbar{margin-top:6px}.summary{padding:6px 16px;gap:12px;font-size:12px}
 #advancedOptions{max-height:90vh;overflow:auto}#advancedOptions .summary{padding:8px 0;background:transparent}.advanced-grid{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 .advanced-grid button,.advanced-grid select,.heading-row button{background:#242424;color:var(--text);border:1px solid #444;border-radius:4px;padding:6px 9px;font:inherit;cursor:pointer}
+.review-cell{display:block;text-align:left;padding-left:calc(6px + min(var(--decision-indent,0px),var(--decision-indent-limit,0px)))}
+.decision-label{display:block;min-width:0;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.columns-header button[data-col="state"]{text-align:left}
 .state-context,.state-covered,.state-empty{color:var(--muted)}.state-context{font-weight:500}.state-pending{font-weight:650}
 #aiToolbar[hidden],#selectionActions[hidden],#selectVisible[hidden],#aiAvailable[hidden],#reviewDetails[hidden]{display:none!important}
 #selectionActions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -833,9 +836,13 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
     const decisionCell = document.createElement('span');
     const viewState=reviewState[id];
     decisionCell.className='review-cell '+['state-pending','state-autonomous','state-protected','state-context','state-covered','state-empty'][viewState];
-    decisionCell.textContent=(['⚠ ','✓ ','◆ ','','',''][viewState])+stateLabel(id)+(viewState===3&&reviewUnits[id]?' ('+reviewUnits[id].toLocaleString('es-ES')+')':'');
+    decisionCell.style.setProperty('--decision-indent',Math.min(depth,40)*18+'px');
+    const decisionLabel=document.createElement('span');
+    decisionLabel.className='decision-label';
+    decisionLabel.textContent=(['⚠ ','✓ ','◆ ','','',''][viewState])+stateLabel(id)+(viewState===3&&reviewUnits[id]?' ('+reviewUnits[id].toLocaleString('es-ES')+')':'');
+    decisionCell.append(decisionLabel);
     const included=reviewOwner[id]>=0&&reviewOwner[id]!==id?' · Incluido en la ficha de '+pathOf(reviewOwner[id])+'; no aprobado':'';
-    decisionCell.title=nodes[id][10]+included+(nodes[id][8]!==effective[id]?' · Rama con pendientes o excepciones protegidas':'')+' · Nunca autoriza borrado';
+    decisionCell.title=decisionLabel.textContent+' · Nivel '+depth+' · '+nodes[id][10]+included+(nodes[id][8]!==effective[id]?' · Rama con pendientes o excepciones protegidas':'')+' · Nunca autoriza borrado';
     const originCell = document.createElement('span'); originCell.className = 'origin-cell'; originCell.textContent = originLabel(id);
     const aiCell = document.createElement('span'); aiCell.className = 'ai-cell';
     if (review && type === 0 && isEligible(id)) {
@@ -1108,7 +1115,7 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
   // Modelo puro, independiente de los datos y de la selección IA.
   const COLUMN_KEYS=['name','size','share','allocated','modified','created','accessed','type','state','origin','selected'];
   const REVIEW_ORDER=['name','state','origin','selected','size','share','allocated','modified','created','accessed','type'];
-  const DEFAULT_WIDTHS={name:340,size:145,share:190,allocated:165,modified:170,created:160,accessed:190,type:100,state:180,origin:130,selected:80};
+  const DEFAULT_WIDTHS={name:340,size:145,share:190,allocated:165,modified:170,created:160,accessed:190,type:100,state:260,origin:130,selected:80};
   function logicalShare(bytes,total,isError=false) {
     if(isError||!Number.isFinite(bytes)||bytes<0||!Number.isFinite(total)||total<=0||bytes>total)return null;
     return bytes/total*100;
@@ -1118,6 +1125,8 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
     if(value>0&&value<0.01)return '<0,01 %';
     return value.toLocaleString('es-ES',{maximumFractionDigits:2})+' %';
   }
+  // Reservar espacio para el estado, incluso con una columna estrecha.
+  function decisionIndentLimit(width) {return Math.max(0,width-146);}
   function clampWidth(key,width) {
     return Math.max(key==='name'?160:70,Math.min(1200,Math.round(Number.isFinite(width)?width:DEFAULT_WIDTHS[key])));
   }
@@ -1200,10 +1209,11 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
     geometry=columnGeometryFor(columnLayout,viewport.clientWidth);
     viewport.style.setProperty('--tree-columns',geometry.widths.map(n=>n+'px').join(' '));
     viewport.style.setProperty('--tree-min-width',geometry.minWidth+'px');
+    viewport.style.setProperty('--decision-indent-limit',decisionIndentLimit(columnLayout.widths.state)+'px');
     // Reglas por clave fija, nunca por índice visible ni por contenido de una ruta.
     document.getElementById('columnGeometry').textContent=Object.entries(geometry.offsets).map(([key,left])=>
       '#columnHeaders>[data-col="'+key+'"],.content>[data-col="'+key+'"]{position:sticky;left:'+left+'px;z-index:3;align-self:stretch;display:flex;align-items:center;background:#202020;box-shadow:1px 0 #444}' +
-      '.content>[data-col="'+key+'"]:not([data-col="name"]){justify-content:'+(key==='selected'?'center':'flex-end')+'}' +
+      '.content>[data-col="'+key+'"]:not([data-col="name"]){justify-content:'+(key==='selected'?'center':key==='state'?'flex-start':'flex-end')+'}' +
       '.row:hover .content>[data-col="'+key+'"]{background:#262626}' +
       (key==='name'?
         '#columnHeaders>[data-col="name"]{background:#202020;box-shadow:none}' +

@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     assert.ok(layoutSource, 'El modelo de columnas debe estar en el visor generado');
     // El modelo puro es el mismo JavaScript que utiliza el navegador.
     // No requiere DOM, red, dispositivos ni acceso a archivos personales.
-    const model = new Function(layoutSource + '\nreturn {defaultColumnLayout,normalizeColumnLayout,visibleColumnKeys,moveColumn,changeColumnVisibility,changeColumnPin,columnGeometryFor,clampWidth,logicalShare,formatLogicalShare};')();
+    const model = new Function(layoutSource + '\nreturn {defaultColumnLayout,normalizeColumnLayout,visibleColumnKeys,moveColumn,changeColumnVisibility,changeColumnPin,columnGeometryFor,clampWidth,logicalShare,formatLogicalShare,decisionIndentLimit};')();
     const initial = model.defaultColumnLayout(true);
     assert.deepEqual(initial.order.slice(0, 4), ['name','state','origin','selected']);
     assert.equal(model.defaultColumnLayout(false).order[1], 'size');
@@ -129,6 +129,16 @@ async function main(): Promise<void> {
     assert.equal(migrated.widths.name,300);
     assert.ok(migrated.hidden.includes('origin'));
     assert.equal(model.defaultColumnLayout(true).order.length,11);
+    // La sangría de Decisión se adapta a la anchura sin cambiar la clasificación.
+    assert.equal(model.defaultColumnLayout(true).widths.state,260);
+    assert.equal(model.decisionIndentLimit(260),114);
+    assert.equal(model.decisionIndentLimit(180),34);
+    assert.equal(model.decisionIndentLimit(70),0);
+    assert.equal(model.normalizeColumnLayout({...initial,widths:{state:180}},true).widths.state,180);
+    assert.ok(html.includes('decisionCell.style.setProperty(\'--decision-indent\',Math.min(depth,40)*18'));
+    assert.ok(html.includes('var(--decision-indent-limit,0px)'));
+    assert.ok(html.includes('decisionLabel.textContent'));
+
     assert.equal(model.moveColumn(initial,'share','state',false,true).order[1],'share');
     assert.ok(model.changeColumnVisibility(initial,'share',true).hidden.includes('share'));
 
