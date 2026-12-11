@@ -84,10 +84,13 @@ async function main(): Promise<void> {
     // No requiere DOM, red, dispositivos ni acceso a archivos personales.
     const model = new Function(layoutSource + '\nreturn {defaultColumnLayout,normalizeColumnLayout,visibleColumnKeys,moveColumn,changeColumnVisibility,changeColumnPin,columnGeometryFor,clampWidth,logicalShare,formatLogicalShare,decisionIndentLimit};')();
     const initial = model.defaultColumnLayout(true);
-    assert.deepEqual(initial.order.slice(0, 4), ['name','state','origin','selected']);
+    assert.deepEqual(initial.order.slice(0, 4), ['name','state','origin','size']);
+    assert.equal(initial.order.at(-1),'selected');
     assert.equal(model.defaultColumnLayout(false).order[1], 'size');
-    const moved = model.moveColumn(initial, 'selected', 'state', false, true);
-    assert.deepEqual(moved.order.slice(0, 4), ['name','selected','state','origin']);
+    const moved = model.moveColumn(initial, 'share', 'state', false, true);
+    assert.deepEqual(moved.order.slice(0, 4), ['name','share','state','origin']);
+    assert.equal(model.moveColumn(initial,'selected','state',false,true),initial);
+    assert.equal(model.moveColumn(initial,'size','selected',true,true),initial);
     const pinned = model.changeColumnPin(moved, 'state', true);
     assert.deepEqual(pinned.order.slice(0, 2), ['name','state']);
     assert.equal(model.moveColumn(initial,'size','name',false,true), initial);
@@ -168,12 +171,37 @@ async function main(): Promise<void> {
     const incomplete=presentationModel(sample,effective,protectedCounts,new Set(),false);
     assert.equal(incomplete.state[9],0);
     assert.equal(incomplete.counts.covered,0);
-    assert.deepEqual(model.visibleColumnKeys(model.defaultColumnLayout(true)),['name','state','selected','size','share']);
+    assert.deepEqual(model.visibleColumnKeys(model.defaultColumnLayout(true)),['name','state','size','share','selected']);
     assert.equal(model.visibleColumnKeys(model.defaultColumnLayout(false)).length,11);
     assert.equal(model.visibleColumnKeys(model.normalizeColumnLayout({...model.defaultColumnLayout(true),hidden:[]},true)).length,11);
     assert.ok(html.includes('id="advancedOptions"'));
     assert.ok(html.includes('id="selectionActions" hidden'));
     assert.ok(html.includes('id="aiAvailable"'));
+    // Los dos bloques comparten las columnas existentes. IA no se intercala en TREE.
+    const oldLayout={...initial,order:['selected','name','state','origin','size','share','allocated','modified','created','accessed','type'],
+      pinned:['selected','name'],widths:{...initial.widths,selected:123}};
+    const grouped=model.normalizeColumnLayout(oldLayout,true);
+    assert.deepEqual(grouped.order,initial.order);
+    assert.deepEqual(grouped.hidden,initial.hidden);
+    assert.equal(grouped.widths.selected,123);
+    const groupedGeometry=model.columnGeometryFor(grouped,1600);
+    assert.equal(groupedGeometry.treeCount,4);
+    assert.equal(groupedGeometry.iaVisible,true);
+    assert.equal(groupedGeometry.iaPinned,true);
+    assert.equal(groupedGeometry.offsets.name,12);
+    assert.equal(groupedGeometry.offsets.selected,undefined);
+    const withoutIA=model.columnGeometryFor(model.changeColumnVisibility(grouped,'selected',true),1600);
+    assert.equal(withoutIA.iaVisible,false);
+    assert.equal(withoutIA.iaPinned,false);
+    assert.equal(withoutIA.treeCount,4);
+    const smallViewport=model.columnGeometryFor(grouped,300);
+    assert.equal(smallViewport.suspended,true);
+    assert.equal(smallViewport.iaPinned,false);
+    assert.equal(model.columnGeometryFor({...grouped,widths:{...grouped.widths,state:300}},1600).minWidth,groupedGeometry.minWidth+40);
+    assert.ok(html.includes('id="treeColumnGroup"'));
+    assert.ok(html.includes('id="iaColumnGroup"'));
+    assert.ok(html.includes('column-header-stack'));
+
 
 
     const auto = decideReview(join(root, 'node_modules'), 0);

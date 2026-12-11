@@ -726,3 +726,22 @@ Revisar. Se pueden expandir y los filtros permiten explorar su interior.
 Las excepciones protegidas, errores y conflictos no se ocultan por
 herencia de una ficha. No cambia la elegibilidad ni el contrato de
 exportación, ni se contacta con IA.
+
+### FASE 04.A.4 · Separación visual TREE / IA
+
+La misma tabla conserva exactamente las once columnas existentes. TREE
+agrupa las diez columnas locales a la izquierda; IA agrupa la columna
+de selección existente a la derecha. Las cabeceras de grupo comparten
+las mismas pistas y anchuras que las columnas, con un separador discreto
+y sin sombrear los nombres ni las filas.
+
+Se mantienen filtros, ordenación, sangría, tamaños, visibilidad,
+selecciones y preferencias. Las columnas TREE se pueden reorganizar
+dentro de su bloque. IA permanece al final; si se inmoviliza, queda
+a la derecha. Una distribución anterior se normaliza al nuevo orden
+sin perder la anchura, visibilidad, preferencias de anclaje ni orden
+relativo de las columnas TREE. Ocultar IA oculta también su cabecera
+de grupo. La vista compacta conserva sus cinco columnas iniciales.
+
+No cambia la clasificación, el inventario, las fichas elegibles, el
+contrato de exportación ni el estado de envío. No se añaden campos.

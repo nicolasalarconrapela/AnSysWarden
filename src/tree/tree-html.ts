@@ -162,6 +162,20 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
 #aiToolbar[hidden],#selectionActions[hidden],#selectVisible[hidden],#aiAvailable[hidden],#reviewDetails[hidden]{display:none!important}
 #selectionActions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #columnLayoutStatus:empty{display:none}.review-summary{font-size:12px;color:var(--muted)}.review-dialog .legend{padding:10px 0;background:transparent}
+
+.column-header-stack{position:sticky;top:0;z-index:4;min-width:var(--tree-min-width);background:#202020}
+.column-header-stack .columns-header{position:relative;top:auto;z-index:1}
+.column-groups{display:grid;grid-template-columns:var(--tree-columns);min-width:var(--tree-min-width);padding:0 12px;gap:0;position:relative;z-index:2;background:#202020}
+.column-group{padding:5px 8px;font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.column-group[hidden]{display:none!important}
+.column-group-tree{background:#26343d;color:#b4d2e7;overflow:visible}
+.column-group-ia{background:#382e48;color:#d5c2ee;text-align:center;box-shadow:inset 1px 0 #74608d}
+.column-group-tree span{position:sticky;left:20px}
+.columns-header button[data-col="selected"]{background:#30273e;color:#d5c2ee;text-align:center;box-shadow:inset 1px 0 #74608d}
+.columns-header button[data-col="selected"][aria-pressed="true"]{background:#363024;color:#f1cc87}
+.content>[data-col="selected"]{align-self:stretch;display:flex;align-items:center;justify-content:center;box-shadow:inset 1px 0 #74608d}
+.column-settings-group{font-weight:650;font-size:12px;padding:8px 0 2px;color:#b4d2e7}
+.column-settings-group.ia{color:#d5c2ee}
 </style>
 <style id="columnGeometry"></style>
 </head>
@@ -197,7 +211,7 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
   <span>Tamaño lógico: <strong id="totalSize"></strong></span>
   <span>Errores: <strong id="errors"></strong></span>
 </div>
-<main><div class="tree"><div class="columns-header" id="columnHeaders"><button data-col="name" type="button">Nombre (archivos) ▾</button><button data-col="size" type="button">Tamaño lógico ▾</button><button data-col="share" type="button" title="Porcentaje del tamaño lógico total inventariado">Tamaño relativo (%) ▾</button><button data-col="allocated" type="button">Ocupado en archivos ▾</button><button data-col="modified" type="button">Última modificación ▾</button><button data-col="created" type="button">Creación ▾</button><button data-col="accessed" type="button">Último acceso registrado ▾</button><button data-col="type" type="button">Tipo ▾</button><button data-col="state" type="button">Decisión ▾</button><button data-col="origin" type="button">Origen ▾</button><button data-col="selected" type="button">IA ▾</button></div><div id="rows"><div class="empty-state">Preparando árbol…</div></div></div></main>
+<main><div class="tree"><div class="column-header-stack"><div class="column-groups" id="columnGroups"><div id="treeColumnGroup" class="column-group column-group-tree"><span>TREE · Inventario local</span></div><div id="iaColumnGroup" class="column-group column-group-ia">IA</div></div><div class="columns-header" id="columnHeaders"><button data-col="name" type="button">Nombre (archivos) ▾</button><button data-col="size" type="button">Tamaño lógico ▾</button><button data-col="share" type="button" title="Porcentaje del tamaño lógico total inventariado">Tamaño relativo (%) ▾</button><button data-col="allocated" type="button">Ocupado en archivos ▾</button><button data-col="modified" type="button">Última modificación ▾</button><button data-col="created" type="button">Creación ▾</button><button data-col="accessed" type="button">Último acceso registrado ▾</button><button data-col="type" type="button">Tipo ▾</button><button data-col="state" type="button">Decisión ▾</button><button data-col="origin" type="button">Origen ▾</button><button data-col="selected" type="button">IA ▾</button></div></div><div id="rows"><div class="empty-state">Preparando árbol…</div></div></div></main>
 <div id="columnMenu" class="filter-panel" hidden></div>
 <dialog id="advancedOptions" class="review-dialog">
 <h2>Opciones y detalles</h2>
@@ -248,7 +262,7 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
 </dialog>
 <dialog id="columnSettings" class="review-dialog">
 <h2>Personalizar columnas</h2>
-<p class="review-note">Arrastra las cabeceras para moverlas. Las flechas de este menú permiten hacerlo también con teclado. Las columnas fijadas quedan a la izquierda. Para mover una columna fuera de ese bloque, desfíjala primero. Nombre siempre permanece visible.</p>
+<p class="review-note">Arrastra las cabeceras para moverlas. Las flechas de este menú permiten hacerlo también con teclado. TREE queda a la izquierda e IA a la derecha. Puedes mover las columnas dentro de su bloque. Las columnas TREE fijadas quedan a la izquierda; IA puede fijarse a la derecha. Nombre siempre permanece visible.</p>
 <div id="columnSettingsList" class="column-settings-list"></div>
 <p id="columnSettingsStatus" role="status" class="review-note"></p>
 <div class="column-settings-actions">
@@ -1071,9 +1085,11 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
     action('↑ Orden ascendente',()=>{sortColumn=key;sortDirection=1;updateHeaders();refreshRows();close();});
     action('↓ Orden descendente',()=>{sortColumn=key;sortDirection=-1;updateHeaders();refreshRows();close();});
     action('Quitar filtro',()=>{columnFilters.delete(key);updateHeaders();refreshRows();close();});
-    action('← Mover a la izquierda',()=>{moveByStep(key,-1);close();});
-    action('Mover a la derecha →',()=>{moveByStep(key,1);close();});
-    action(columnLayout.pinned.includes(key)?'Desinmovilizar columna':'Inmovilizar a la izquierda',()=>{togglePinned(key);close();});
+    if(columnGroup(key)==='tree'){
+      action('← Mover a la izquierda',()=>{moveByStep(key,-1);close();});
+      action('Mover a la derecha →',()=>{moveByStep(key,1);close();});
+    }
+    action(columnLayout.pinned.includes(key)?'Desinmovilizar columna':key==='selected'?'Inmovilizar a la derecha':'Inmovilizar a la izquierda',()=>{togglePinned(key);close();});
     if(key!=='name')action('Ocultar columna',()=>{toggleVisible(key);close();});
     const old=columnFilters.get(key)?.config;
     function choose(label,values,value) {const l=document.createElement('label');l.textContent=label;const select=document.createElement('select');for(const [v,t] of values){const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o);}select.value=value;l.append(select);menu.append(l);return select;}
@@ -1114,7 +1130,9 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
   // COLUMN_LAYOUT_MODEL_BEGIN
   // Modelo puro, independiente de los datos y de la selección IA.
   const COLUMN_KEYS=['name','size','share','allocated','modified','created','accessed','type','state','origin','selected'];
-  const REVIEW_ORDER=['name','state','origin','selected','size','share','allocated','modified','created','accessed','type'];
+  const REVIEW_ORDER=['name','state','origin','size','share','allocated','modified','created','accessed','type','selected'];
+  function columnGroup(key) {return key==='selected'?'ia':'tree';}
+  function sameMoveGroup(layout,a,b) {return columnGroup(a)===columnGroup(b)&&layout.pinned.includes(a)===layout.pinned.includes(b);}
   const DEFAULT_WIDTHS={name:340,size:145,share:190,allocated:165,modified:170,created:160,accessed:190,type:100,state:260,origin:130,selected:80};
   function logicalShare(bytes,total,isError=false) {
     if(isError||!Number.isFinite(bytes)||bytes<0||!Number.isFinite(total)||total<=0||bytes>total)return null;
@@ -1144,12 +1162,15 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
     const hidden=validList(raw.hidden).filter(k=>k!=='name');
     const pinned=validList(raw.pinned).filter(k=>!hidden.includes(k));
     const widths=Object.fromEntries(COLUMN_KEYS.map(k=>[k,clampWidth(k,raw.widths?.[k])]));
-    return {version:1,order:[...order.filter(k=>pinned.includes(k)),...order.filter(k=>!pinned.includes(k))],hidden,pinned,widths};
+    // Conservar el orden relativo y las preferencias de TREE, pero mantener IA al final
+    // incluso si una distribución antigua la tenía fijada a la izquierda.
+    const treeOrder=order.filter(k=>columnGroup(k)==='tree');
+    return {version:1,order:[...treeOrder.filter(k=>pinned.includes(k)),...treeOrder.filter(k=>!pinned.includes(k)),'selected'],hidden,pinned,widths};
   }
   function visibleColumnKeys(layout) {return layout.order.filter(k=>!layout.hidden.includes(k));}
   function moveColumn(layout,key,target,after,isReview) {
     if(key===target||!COLUMN_KEYS.includes(key)||!COLUMN_KEYS.includes(target))return layout;
-    if(layout.pinned.includes(key)!==layout.pinned.includes(target))return layout;
+    if(!sameMoveGroup(layout,key,target))return layout;
     const order=layout.order.filter(k=>k!==key);
     order.splice(order.indexOf(target)+(after?1:0),0,key);
     return normalizeColumnLayout({...layout,order},isReview);
@@ -1172,8 +1193,11 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
     // el anclaje, sin perder la preferencia del usuario.
     const suspended=layout.pinned.length>0&&pinnedWidth+24>Math.max(0,viewportWidth-100)&&widths.reduce((n,w)=>n+w,0)+24>viewportWidth;
     const offsets={};let offset=12;
-    if(!suspended)for(const key of keys)if(layout.pinned.includes(key)){offsets[key]=offset;offset+=layout.widths[key];}
-    return {keys,widths,minWidth:widths.reduce((n,w)=>n+w,0)+24,offsets,suspended};
+    if(!suspended)for(const key of keys)if(columnGroup(key)==='tree'&&layout.pinned.includes(key)){offsets[key]=offset;offset+=layout.widths[key];}
+    const iaVisible=keys.includes('selected');
+    const iaPinned=!suspended&&iaVisible&&layout.pinned.includes('selected');
+    const treeCount=keys.filter(k=>columnGroup(k)==='tree').length;
+    return {keys,widths,minWidth:widths.reduce((n,w)=>n+w,0)+24,offsets,suspended,treeCount,iaVisible,iaPinned};
   }
   // COLUMN_LAYOUT_MODEL_END
   const viewport=rowsHost.parentElement;
@@ -1210,6 +1234,14 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
     viewport.style.setProperty('--tree-columns',geometry.widths.map(n=>n+'px').join(' '));
     viewport.style.setProperty('--tree-min-width',geometry.minWidth+'px');
     viewport.style.setProperty('--decision-indent-limit',decisionIndentLimit(columnLayout.widths.state)+'px');
+    // La cabecera superior comparte exactamente las pistas de la tabla.
+    const treeGroup=document.getElementById('treeColumnGroup'),iaGroup=document.getElementById('iaColumnGroup');
+    treeGroup.style.gridColumn='1 / span '+geometry.treeCount;
+    iaGroup.hidden=!geometry.iaVisible;
+    iaGroup.style.gridColumn=String(geometry.treeCount+1);
+    iaGroup.style.position=geometry.iaPinned?'sticky':'relative';
+    iaGroup.style.right=geometry.iaPinned?'12px':'auto';
+    iaGroup.style.zIndex=geometry.iaPinned?'3':'auto';
     // Reglas por clave fija, nunca por índice visible ni por contenido de una ruta.
     document.getElementById('columnGeometry').textContent=Object.entries(geometry.offsets).map(([key,left])=>
       '#columnHeaders>[data-col="'+key+'"],.content>[data-col="'+key+'"]{position:sticky;left:'+left+'px;z-index:3;align-self:stretch;display:flex;align-items:center;background:#202020;box-shadow:1px 0 #444}' +
@@ -1218,8 +1250,10 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
       (key==='name'?
         '#columnHeaders>[data-col="name"]{background:#202020;box-shadow:none}' +
         '#columnHeaders>[data-col="name"][aria-pressed="true"]{background:#363024}' +
-        '.row .content>[data-col="name"],.row:hover .content>[data-col="name"]{background:var(--row-bg);box-shadow:none}' : '')).join('\n');
-    for(const button of filterButtons)button.classList.toggle('pinned-column',Object.prototype.hasOwnProperty.call(geometry.offsets,button.dataset.col));
+        '.row .content>[data-col="name"],.row:hover .content>[data-col="name"]{background:var(--row-bg);box-shadow:none}' : '')).join('\n')+(geometry.iaPinned?
+      '#columnHeaders>[data-col="selected"],.content>[data-col="selected"]{position:sticky;right:12px;z-index:4;align-self:stretch;display:flex;align-items:center;justify-content:center;box-shadow:inset 1px 0 #74608d}'+
+      '.row .content>[data-col="selected"]{background:var(--row-bg)}' : '');
+    for(const button of filterButtons)button.classList.toggle('pinned-column',button.dataset.col==='selected'?geometry.iaPinned:Object.prototype.hasOwnProperty.call(geometry.offsets,button.dataset.col));
     updateLayoutStatus();
   }
   function applyColumnLayout(save=true) {
@@ -1236,7 +1270,7 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
     if(layoutDialog.open)renderSettings();
   }
   function moveByStep(key,delta) {
-    const group=visibleColumnKeys(columnLayout).filter(k=>columnLayout.pinned.includes(k)===columnLayout.pinned.includes(key));
+    const group=visibleColumnKeys(columnLayout).filter(k=>sameMoveGroup(columnLayout,k,key));
     const index=group.indexOf(key),target=group[index+delta];
     if(!target)return;
     columnLayout=moveColumn(columnLayout,key,target,delta>0,Boolean(review));
@@ -1258,6 +1292,10 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
   function renderSettings() {
     const list=document.getElementById('columnSettingsList');list.replaceChildren();
     for(const key of columnLayout.order){
+      if(key===columnLayout.order[0]||key==='selected'){
+        const heading=document.createElement('div');heading.className='column-settings-group'+(key==='selected'?' ia':'');
+        heading.textContent=key==='selected'?'IA · Selección':'TREE · Inventario local';list.append(heading);
+      }
       const row=document.createElement('div');row.className='column-settings-row';row.dataset.settingKey=key;
       const visible=document.createElement('input');visible.type='checkbox';visible.checked=!columnLayout.hidden.includes(key);visible.disabled=key==='name';
       const label=document.createElement('strong');label.textContent=filterButtons.find(b=>b.dataset.col===key).dataset.label;
@@ -1265,7 +1303,7 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
       visible.onchange=()=>{toggleVisible(key);focusSetting(key,'visibility');};
       visible.dataset.setting='visibility';
       row.append(visible,label);
-      const group=visibleColumnKeys(columnLayout).filter(k=>columnLayout.pinned.includes(k)===columnLayout.pinned.includes(key)), index=group.indexOf(key);
+      const group=visibleColumnKeys(columnLayout).filter(k=>sameMoveGroup(columnLayout,k,key)), index=group.indexOf(key);
       const add=(title,fn,disabled=false)=>{const b=document.createElement('button');b.type='button';b.textContent=title;b.disabled=disabled;b.onclick=fn;row.append(b);};
       add('←',()=>{moveByStep(key,-1);focusSetting(key,'left');},index<=0);
       row.lastChild.dataset.setting='left';
@@ -1306,13 +1344,13 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
   function finishResize(button,event,cancelled=false){
     if(resize?.button!==button)return;
     if(cancelled)columnLayout.widths[resize.key]=resize.width;
-    resize=null;button.draggable=true;applyGeometry();if(!cancelled)persistLayout();
+    resize=null;button.draggable=columnGroup(button.dataset.col)==='tree';applyGeometry();if(!cancelled)persistLayout();
     if(button.hasPointerCapture(event.pointerId))button.releasePointerCapture(event.pointerId);
     setTimeout(()=>suppressMenu=false,0);
   }
   for(const button of filterButtons){
-    button.draggable=true;
-    button.title='Arrastra para mover; borde derecho para ajustar ancho; clic para filtrar';
+    button.draggable=columnGroup(button.dataset.col)==='tree';
+    button.title=button.draggable?'Arrastra para mover dentro de TREE; borde derecho para ajustar ancho; clic para filtrar':'IA permanece a la derecha; borde para ajustar ancho; clic para filtrar';
     button.addEventListener('pointermove',event=>{
       button.style.cursor=resize||button.getBoundingClientRect().right-event.clientX<8?'col-resize':'grab';
       if(resize?.button!==button)return;
@@ -1328,21 +1366,21 @@ header{padding:10px 16px}.heading-row{display:flex;align-items:center;justify-co
     button.addEventListener('pointercancel',event=>finishResize(button,event,true));
     button.addEventListener('lostpointercapture',event=>finishResize(button,event,true));
     button.addEventListener('dragstart',event=>{
-      if(resize){event.preventDefault();return;}
+      if(resize||columnGroup(button.dataset.col)!=='tree'){event.preventDefault();return;}
       draggedKey=button.dataset.col;menu.hidden=true;button.classList.add('drag-source');
       event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',draggedKey);
     });
     button.addEventListener('dragover',event=>{
       if(!draggedKey||draggedKey===button.dataset.col)return;
       clearDropMarkers();
-      if(columnLayout.pinned.includes(draggedKey)!==columnLayout.pinned.includes(button.dataset.col))return;
+      if(!sameMoveGroup(columnLayout,draggedKey,button.dataset.col))return;
       event.preventDefault();event.dataTransfer.dropEffect='move';
       const rect=button.getBoundingClientRect();
       button.classList.add(event.clientX>rect.left+rect.width/2?'drop-after':'drop-before');
     });
     button.addEventListener('dragleave',()=>button.classList.remove('drop-before','drop-after'));
     button.addEventListener('drop',event=>{
-      if(!draggedKey)return;
+      if(!draggedKey||!sameMoveGroup(columnLayout,draggedKey,button.dataset.col))return;
       event.preventDefault();
       const rect=button.getBoundingClientRect();
       columnLayout=moveColumn(columnLayout,draggedKey,button.dataset.col,event.clientX>rect.left+rect.width/2,Boolean(review));
